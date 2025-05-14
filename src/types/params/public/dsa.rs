@@ -1,7 +1,6 @@
 use std::io::{self, BufRead};
 
-use num_bigint::BigUint;
-use num_traits::One;
+use dsa::BoxedUint;
 
 use crate::{
     errors::{Result, ensure},
@@ -29,7 +28,7 @@ impl DsaPublicParams {
     const MAX_N_BITS: usize = 256;
     // Keys in the wild also use N between the FIPS lengths 160, 224 and 256, so only the smallest
     // FIPS length is enforced.
-    const MIN_N_BITS: usize = 160;
+    const MIN_N_BITS: u32 = 160;
 
     pub fn try_from_reader<B: BufRead>(mut i: B) -> Result<Self> {
         let p = Mpi::try_from_reader(&mut i)?;
@@ -66,13 +65,16 @@ impl DsaPublicParams {
         // A short `q`, a `g` of 1, or a `g` whose order does not divide `q` lets anyone forge
         // signatures.
         ensure!(
-            q.bits() >= Self::MIN_N_BITS,
+            q.bit_width() >= Self::MIN_N_BITS,
             "q is too short ({} bits)",
-            q.bits()
+            q.bit_width()
         );
-        let one = BigUint::one();
+        let one = BoxedUint::one();
+        let nz_one = one
+            .as_nz_vartime()
+            .expect("Invariant violation, one is non-zero");
         ensure!(
-            g > &one && g < p && g.modpow(q, p) == one,
+            g > nz_one && *g < (p.clone()).into() && g.pow_mod(q, p) == **nz_one,
             "g does not generate a subgroup of order q"
         );
 
@@ -122,10 +124,10 @@ mod tests {
 
     prop_compose! {
         pub fn dsa_pub_gen()(seed: u64) -> dsa::VerifyingKey {
-            let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(seed);
+            let mut rng = chacha20::ChaCha8Rng::seed_from_u64(seed);
             #[allow(deprecated)]
-            let components = dsa::Components::generate(&mut rng, dsa::KeySize::DSA_1024_160);
-            let signing_key = dsa::SigningKey::generate(&mut rng, components);
+            let Ok(components) = dsa::Components::try_generate_from_rng_with_key_size(&mut rng, dsa::KeySize::DSA_1024_160);
+            let Ok(signing_key) = dsa::SigningKey::try_generate_from_rng_with_components(&mut rng, components);
             signing_key.verifying_key().clone()
         }
     }

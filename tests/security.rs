@@ -13,11 +13,13 @@ use pgp::{
         S2kParams, Tag, Timestamp,
     },
 };
-use rsa::{BigUint, RsaPublicKey};
+use rsa::BoxedUint;
 
 /// Returns an unencrypted v4 RSA secret key packet whose primes `p` and `q` are both 7.
 fn rsa_secret_key_with_equal_primes() -> Vec<u8> {
-    let public = RsaPublicKey::new(BigUint::from(49u8), BigUint::from(5u8)).unwrap();
+    let public =
+        rsa::PublicKey::new_with_size_limits(BoxedUint::from(49u8), BoxedUint::from(5u8), 0..=8192)
+            .unwrap();
     let inner = PubKeyInner::new(
         KeyVersion::V4,
         PublicKeyAlgorithm::RSA,
@@ -238,7 +240,7 @@ fn rpg_021_signed_secret_key_encrypt_panic1() {
     let dummy_plaintext = vec![0u8; 128];
 
     // note, this is non-deterministic, but does not matter for reproduction
-    let mut rng = rand::thread_rng();
+    let mut rng = rand::rng();
 
     let key = pgp::composed::SignedSecretKey::from_bytes(bad_input).unwrap();
 
@@ -273,7 +275,7 @@ fn rpg_021_signed_secret_key_encrypt_panic2() {
     // no particular meaning of this data
     // let dummy_plaintext = vec![0u8; 1];
     // note, this is non-deterministic, but does not matter for reproduction
-    // let mut rng = rand::thread_rng();
+    // let mut rng = rand::rng();
     let key = pgp::composed::SignedSecretKey::from_bytes(bad_input);
     assert!(key.is_err());
     // stricter parsing triggers checks earlier
