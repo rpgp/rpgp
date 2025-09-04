@@ -59,7 +59,7 @@ impl DsaPublicParams {
     }
 
     pub(crate) fn try_from_mpi(p: Mpi, q: Mpi, g: Mpi, y: Mpi) -> Result<Self> {
-        let components = dsa::Components::from_components(p.into(), q.into(), g.into())?;
+        let components = dsa::Components::from_components_unchecked(p.into(), q.into(), g.into())?;
         let (p, q, g) = (components.p(), components.q(), components.g());
 
         // A short `q`, a `g` of 1, or a `g` whose order does not divide `q` lets anyone forge
