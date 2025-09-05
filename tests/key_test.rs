@@ -155,7 +155,7 @@ parse_dumps!(
     (
         test_parse_dumps_0,
         0,
-        17_607,
+        17_606,
         // Hash::Other(4)
         0,
         25,
@@ -165,7 +165,7 @@ parse_dumps!(
     (
         test_parse_dumps_1,
         1,
-        17_455,
+        17_454,
         // - Hash::Other(4)
         // - Elgamal verify
         6,
@@ -176,13 +176,13 @@ parse_dumps!(
     (
         test_parse_dumps_2,
         2,
-        17_482,
+        17_481,
         // - Hash::Other(4)
         // - Hash::Other(5)
         // - Elgamal verify
         3,
         23,
-        3483,
+        3484,
         20_991
     ),
     (
@@ -220,21 +220,21 @@ parse_dumps!(
     (
         test_parse_dumps_6,
         6,
-        17_588,
+        17_587,
         // - Elgamal verify
         1,
         16,
-        3392,
+        3393,
         20_997
     ),
     (
         test_parse_dumps_7,
         7,
-        17_609,
+        17_608,
         // - Elgamal verify
         3,
         17,
-        3377,
+        3378,
         21_006
     ),
     (
