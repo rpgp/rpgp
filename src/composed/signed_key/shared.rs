@@ -9,7 +9,7 @@ use crate::{
         ArmorOptions,
         key::KeyDetails,
         signed_key::{SignedPublicKey, SignedSecretKey},
-        ArmorOptions, TransferablePersistentSymmetricKey,
+        ArmorOptions,
     },
     errors::{Result, ensure},
     packet,
@@ -334,7 +334,7 @@ pub enum PublicOrSecret {
     Public(SignedPublicKey),
     Secret(SignedSecretKey),
     #[cfg(feature = "draft-ietf-openpgp-persistent-symmetric-keys")]
-    PersistentSymmetric(TransferablePersistentSymmetricKey),
+    PersistentSymmetric(crate::composed::TransferablePersistentSymmetricKey),
 }
 
 impl PublicOrSecret {
