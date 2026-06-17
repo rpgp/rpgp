@@ -81,6 +81,13 @@ impl SignedKeyDetails {
         Ok(())
     }
 
+    /// Verifies all key revocation signatures on the primary.
+    ///
+    /// This verification assumes that all revocations are self-signatures by `key`,
+    /// and rejects any other revocation signatures.
+    ///
+    /// Use of a dedicated "Revocation Key" is uncommon, and deprecated according to
+    /// <https://www.rfc-editor.org/rfc/rfc9580.html#revocation-key>
     fn verify_revocation_signatures<V>(&self, key: &V) -> Result<()>
     where
         V: VerifyingKey + Serialize,
@@ -103,6 +110,16 @@ impl SignedKeyDetails {
         Ok(())
     }
 
+    /// Verify self-signatures on the primary key, on user ids and on user attributes.
+    ///
+    /// All signatures on these components must be cryptographically valid self-signatures.
+    ///
+    /// At least one signature must be present for each user id and each user attribute.
+    ///
+    /// Requirements for the primary key are version-dependent:
+    /// - For v6 keys, at least one direct key signature or direct key revocation is required.
+    /// - For other key versions, either a direct key signature/revocation,
+    ///   or a self-signed user id or user attribute must be present.
     pub fn verify_bindings<V>(&self, key: &V) -> Result<()>
     where
         V: VerifyingKey + Serialize,
