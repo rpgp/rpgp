@@ -9,6 +9,10 @@ use crate::crypto::{
     ml_dsa65_ed25519, ml_dsa87_ed448, ml_kem768_x25519, ml_kem1024_x448, slh_dsa_shake128f,
     slh_dsa_shake128s, slh_dsa_shake256s,
 };
+#[cfg(feature = "pqc-nist-bp")]
+use crate::crypto::{
+    ml_dsa65_nistp384, ml_dsa87_nistp521, ml_kem768_nistp384, ml_kem1024_nistp521,
+};
 use crate::{
     composed::{KeyDetails, SignedSecretKey},
     crypto::{
@@ -419,6 +423,14 @@ pub enum KeyType {
     /// Signing with SLH DSA Shake 256s
     #[cfg(feature = "pqc")]
     SlhDsaShake256s,
+    #[cfg(feature = "pqc-nist-bp")]
+    MlKem768NistP384,
+    #[cfg(feature = "pqc-nist-bp")]
+    MlKem1024NistP521,
+    #[cfg(feature = "pqc-nist-bp")]
+    MlDsa65NistP384,
+    #[cfg(feature = "pqc-nist-bp")]
+    MlDsa87NistP521,
 }
 
 /// DSA key size
@@ -470,6 +482,14 @@ impl KeyType {
             KeyType::SlhDsaShake128f => PublicKeyAlgorithm::SlhDsaShake128f,
             #[cfg(feature = "pqc")]
             KeyType::SlhDsaShake256s => PublicKeyAlgorithm::SlhDsaShake256s,
+            #[cfg(feature = "pqc-nist-bp")]
+            KeyType::MlKem768NistP384 => PublicKeyAlgorithm::MlKem768NistP384,
+            #[cfg(feature = "pqc-nist-bp")]
+            KeyType::MlKem1024NistP521 => PublicKeyAlgorithm::MlKem1024NistP521,
+            #[cfg(feature = "pqc-nist-bp")]
+            KeyType::MlDsa65NistP384 => PublicKeyAlgorithm::MlDsa65NistP384,
+            #[cfg(feature = "pqc-nist-bp")]
+            KeyType::MlDsa87NistP521 => PublicKeyAlgorithm::MlDsa87NistP521,
         }
     }
 
@@ -493,6 +513,10 @@ impl KeyType {
             | KeyType::SlhDsaShake128s
             | KeyType::SlhDsaShake128f
             | KeyType::SlhDsaShake256s => true,
+            #[cfg(feature = "pqc-nist-bp")]
+            KeyType::MlKem768NistP384 | KeyType::MlKem1024NistP521 => false,
+            #[cfg(feature = "pqc-nist-bp")]
+            KeyType::MlDsa65NistP384 | KeyType::MlDsa87NistP521 => true,
         }
     }
 
@@ -516,6 +540,10 @@ impl KeyType {
             | KeyType::SlhDsaShake128s
             | KeyType::SlhDsaShake128f
             | KeyType::SlhDsaShake256s => false,
+            #[cfg(feature = "pqc-nist-bp")]
+            KeyType::MlKem768NistP384 | KeyType::MlKem1024NistP521 => true,
+            #[cfg(feature = "pqc-nist-bp")]
+            KeyType::MlDsa65NistP384 | KeyType::MlDsa87NistP521 => false,
         }
     }
 
@@ -628,6 +656,34 @@ impl KeyType {
                 let secret = slh_dsa_shake256s::SecretKey::generate(rng);
                 let public_params = PublicParams::SlhDsaShake256s((&secret).into());
                 let secret_params = PlainSecretParams::SlhDsaShake256s(secret);
+                (public_params, secret_params)
+            }
+            #[cfg(feature = "pqc-nist-bp")]
+            KeyType::MlKem768NistP384 => {
+                let secret = ml_kem768_nistp384::SecretKey::generate(rng);
+                let public_params = PublicParams::MlKem768NistP384((&secret).into());
+                let secret_params = PlainSecretParams::MlKem768NistP384(secret);
+                (public_params, secret_params)
+            }
+            #[cfg(feature = "pqc-nist-bp")]
+            KeyType::MlKem1024NistP521 => {
+                let secret = ml_kem1024_nistp521::SecretKey::generate(rng);
+                let public_params = PublicParams::MlKem1024NistP521((&secret).into());
+                let secret_params = PlainSecretParams::MlKem1024NistP521(secret);
+                (public_params, secret_params)
+            }
+            #[cfg(feature = "pqc-nist-bp")]
+            KeyType::MlDsa65NistP384 => {
+                let secret = ml_dsa65_nistp384::SecretKey::generate(rng);
+                let public_params = PublicParams::MlDsa65NistP384((&secret).into());
+                let secret_params = PlainSecretParams::MlDsa65NistP384(secret);
+                (public_params, secret_params)
+            }
+            #[cfg(feature = "pqc-nist-bp")]
+            KeyType::MlDsa87NistP521 => {
+                let secret = ml_dsa87_nistp521::SecretKey::generate(rng);
+                let public_params = PublicParams::MlDsa87NistP521((&secret).into());
+                let secret_params = PlainSecretParams::MlDsa87NistP521(secret);
                 (public_params, secret_params)
             }
         };
