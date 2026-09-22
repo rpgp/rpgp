@@ -14,7 +14,7 @@ use rand::{CryptoRng, Rng};
 use crate::{
     composed::PlainSessionKey,
     crypto::{aead::AeadAlgorithm, aead_key, hash::HashAlgorithm, public_key::PublicKeyAlgorithm},
-    errors::{bail, ensure, ensure_eq, unsupported_err, Error, Result},
+    errors::{Error, Result, bail, ensure, ensure_eq, unsupported_err},
     packet::{PacketHeader, PacketTrait, PubKeyInner, SignatureVersion},
     ser::Serialize,
     types::{
@@ -611,11 +611,11 @@ mod tests {
             sym::SymmetricKeyAlgorithm,
         },
         packet::{
+            Packet, PacketParser, PubKeyInner, PublicKey,
             key::{
                 PersistentSymmetricEncryptionKey, PersistentSymmetricKey,
                 PersistentSymmetricSigningKey, PersistentSymmetricVerifyingKey,
             },
-            Packet, PacketParser, PubKeyInner, PublicKey,
         },
         ser::Serialize,
         types::{
@@ -632,7 +632,7 @@ mod tests {
 
         let pp = PublicParams::AEAD(crate::types::AeadPublicParams {
             sym_alg: SYM_ALG,
-            fingerprint_seed: rng.gen(),
+            fingerprint_seed: rng.r#gen(),
         });
 
         let inner = PubKeyInner::new(
@@ -645,7 +645,7 @@ mod tests {
         .expect("foo");
         let pk = PublicKey::from_inner(inner).expect("foo");
 
-        let key: [u8; SYM_ALG.key_size()] = rng.gen();
+        let key: [u8; SYM_ALG.key_size()] = rng.r#gen();
 
         let plainsecret = SecretParams::Plain(PlainSecretParams::AEAD(aead_key::SecretKey {
             key: key.to_vec().into(),
@@ -682,7 +682,7 @@ mod tests {
             panic!("foo");
         };
 
-        let SecretParams::Plain(PlainSecretParams::AEAD(ref secret)) = &psk.secret_params else {
+        let SecretParams::Plain(PlainSecretParams::AEAD(secret)) = &psk.secret_params else {
             panic!("foo");
         };
 

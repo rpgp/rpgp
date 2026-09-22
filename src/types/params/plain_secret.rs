@@ -438,7 +438,7 @@ impl PlainSecretParams {
         let decrypted_key = match (self, values) {
             #[cfg(feature = "draft-ietf-openpgp-persistent-symmetric-keys-03")]
             (
-                PlainSecretParams::AEAD(ref priv_key),
+                PlainSecretParams::AEAD(priv_key),
                 PkeskBytes::Aead {
                     aead,
                     salt,
