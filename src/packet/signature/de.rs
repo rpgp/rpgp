@@ -17,8 +17,8 @@ use crate::{
     parsing_reader::BufReadParsing,
     ser::Serialize,
     types::{
-        CompressionAlgorithm, Fingerprint, KeyId, KeyVersion, Mpi, PacketHeaderVersion,
-        PacketLength, RevocationKey, SignatureBytes, Tag,
+        CompressionAlgorithm, ExpirationDuration, Fingerprint, KeyId, KeyVersion, Mpi,
+        PacketHeaderVersion, PacketLength, RevocationKey, SignatureBytes, Tag,
     },
 };
 
@@ -443,9 +443,8 @@ fn issuer<B: BufRead>(mut i: B) -> Result<SubpacketData> {
 
 /// Parse a Key Expiration Time subpacket
 /// Ref: https://www.rfc-editor.org/rfc/rfc9580.html#name-key-expiration-time
-fn key_expiration<B: BufRead>(mut i: B) -> Result<SubpacketData> {
-    // 4-octet time field
-    let duration = i.read_duration()?;
+fn key_expiration<B: BufRead>(i: B) -> Result<SubpacketData> {
+    let duration = ExpirationDuration::try_from_reader(i)?;
 
     Ok(SubpacketData::KeyExpirationTime(duration))
 }
@@ -502,9 +501,8 @@ fn pref_com_alg<B: BufRead>(mut i: B) -> Result<SubpacketData> {
 
 /// Parse a Signature Expiration Time subpacket
 /// Ref: https://www.rfc-editor.org/rfc/rfc9580.html#name-signature-expiration-time
-fn signature_expiration_time<B: BufRead>(mut i: B) -> Result<SubpacketData> {
-    // 4-octet time field
-    let duration = i.read_duration()?;
+fn signature_expiration_time<B: BufRead>(i: B) -> Result<SubpacketData> {
+    let duration = ExpirationDuration::try_from_reader(i)?;
 
     Ok(SubpacketData::SignatureExpirationTime(duration))
 }
