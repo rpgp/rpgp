@@ -36,6 +36,12 @@ const MPI: &[u8] = &[0x00, 0x20, 0xde, 0xad, 0xbe, 0xef];
 /// ECDH KDF parameters: SHA256, AES128
 const KDF: &[u8] = &[0x03, 0x01, 0x08, 0x07];
 
+/// An MPI header claiming 8 bytes, followed by only 3
+const TRUNCATED_MPI: &[u8] = &[0x00, 0x40, 0x01, 0x02, 0x03];
+
+/// A byte left over after the key material
+const LEFTOVER: &[u8] = &[0xff];
+
 /// A v4 key packet body for an EC algorithm on `UNKNOWN_CURVE`, followed by `material`
 fn ec_key_body(alg: u8, material: &[u8]) -> Vec<u8> {
     let mut body = vec![4, 0x5e, 0x0b, 0xe1, 0x00, alg, UNKNOWN_CURVE.len() as u8];
@@ -116,6 +122,11 @@ fn parts() -> (SignedSecretKey, Parts) {
 /// attached to a neighboring subkey, that subkey would gain a signature)
 fn some_sig(parts: &Parts) -> Vec<u8> {
     split(&parts.sub1)[1].clone()
+}
+
+/// The binding signature of sub2, invalid on any other component
+fn foreign_sig(parts: &Parts) -> Vec<u8> {
+    split(&parts.sub2)[1].clone()
 }
 
 #[test]
@@ -433,4 +444,109 @@ fn bad_signature_after_bad_subkey_rejects_key() {
     ]
     .concat();
     SignedPublicKey::from_bytes(&*input).expect_err("bad signature");
+}
+
+#[test]
+fn skip_bad_subkey_with_leftover_bytes() {
+    let (_, parts) = parts();
+    let expected =
+        SignedPublicKey::from_bytes(&*[parts.head.clone(), parts.sub1.clone()].concat()).unwrap();
+
+    for (alg, material) in [
+        (ECDSA, [MPI, LEFTOVER].concat()),
+        (EDDSA_LEGACY, [MPI, LEFTOVER].concat()),
+        (ECDH, [MPI, KDF, LEFTOVER].concat()),
+    ] {
+        let input = [
+            parts.head.clone(),
+            parts.sub1.clone(),
+            packet(Tag::PublicSubkey, &ec_key_body(alg, &material)),
+            foreign_sig(&parts),
+        ]
+        .concat();
+
+        let key = SignedPublicKey::from_bytes(&*input).expect("parse");
+        assert_eq!(key, expected, "alg {alg}");
+        key.verify_bindings().expect("bindings");
+    }
+}
+
+#[test]
+fn dropped_subkey_with_foreign_signature() {
+    let (_, parts) = parts();
+    let expected =
+        SignedPublicKey::from_bytes(&*[parts.head.clone(), parts.sub1.clone()].concat()).unwrap();
+
+    let mut v5 = ec_key_body(ECDSA, MPI);
+    v5[0] = 5;
+    let subkeys = [
+        packet(Tag::PublicSubkey, &ec_key_body(ECDSA, TRUNCATED_MPI)),
+        p256_off_curve_subkey(),
+        packet(Tag::PublicSubkey, &v5),
+    ];
+
+    for (i, subkey) in subkeys.into_iter().enumerate() {
+        let input = [
+            parts.head.clone(),
+            parts.sub1.clone(),
+            subkey,
+            foreign_sig(&parts),
+        ]
+        .concat();
+
+        let key = SignedPublicKey::from_bytes(&*input).expect("parse");
+        assert_eq!(key, expected, "subkey {i}");
+        key.verify_bindings().expect("bindings");
+    }
+}
+
+#[test]
+fn keyring_skips_bad_subkey_after_stray_packet() {
+    let (_, parts) = parts();
+    let user_id = split(&parts.head)[1].clone();
+
+    for stray in [
+        parts.sub2.clone(),
+        [bad_subkey(ECDSA), some_sig(&parts)].concat(),
+    ] {
+        let input = [
+            parts.head.clone(),
+            parts.sub1.clone(),
+            user_id.clone(),
+            stray,
+            parts.head.clone(),
+            parts.sub1.clone(),
+        ]
+        .concat();
+
+        let keys: Vec<_> = SignedPublicKey::from_bytes_many(&*input)
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .expect("parse");
+        assert_eq!(keys.len(), 2);
+    }
+}
+
+#[test]
+fn v6_key_rejects_v4_subkey() {
+    let mut rng = ChaCha8Rng::seed_from_u64(0);
+    let key = SecretKeyParamsBuilder::default()
+        .version(KeyVersion::V6)
+        .key_type(KeyType::Ed25519)
+        .can_certify(true)
+        .primary_user_id("Alice <alice@example.org>".into())
+        .build()
+        .unwrap()
+        .generate(&mut rng)
+        .unwrap();
+    let head = SignedPublicKey::from(key).to_bytes().unwrap();
+    let (_, parts) = parts();
+
+    SignedPublicKey::from_bytes(&*head).expect("valid v6 key");
+
+    let input = [head.clone(), parts.sub1.clone()].concat();
+    SignedPublicKey::from_bytes(&*input).expect_err("v4 subkey in v6 key");
+
+    let input = [head, bad_subkey(ECDSA), some_sig(&parts)].concat();
+    SignedPublicKey::from_bytes(&*input).expect_err("bad v4 subkey in v6 key");
 }
