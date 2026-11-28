@@ -10,7 +10,7 @@ use crate::{
         sym::SymmetricKeyAlgorithm,
     },
     errors::Result,
-    packet::{Features, KeyFlags, Notation, RevocationCode, Signature},
+    packet::{Features, IssuerFingerprint, KeyFlags, Notation, RevocationCode, Signature},
     parsing_reader::BufReadParsing,
     ser::Serialize,
     types::{
@@ -314,7 +314,7 @@ pub enum SubpacketData {
     TrustSignature(u8, u8),
     RegularExpression(Bytes),
     ExportableCertification(bool),
-    IssuerFingerprint(Fingerprint),
+    IssuerFingerprint(IssuerFingerprint),
     PreferredEncryptionModes(SmallVec<[AeadAlgorithm; 2]>),
     IntendedRecipientFingerprint(Fingerprint),
     PreferredAeadAlgorithms(SmallVec<[(SymmetricKeyAlgorithm, AeadAlgorithm); 4]>),
