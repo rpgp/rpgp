@@ -20,8 +20,7 @@ pub use self::{
 mod tests {
     use std::io::{BufReader, Read};
 
-    use chacha20::ChaCha8Rng;
-    use rand::SeedableRng;
+    use rand::{SeedableRng, rngs::ChaCha8Rng};
     use testresult::TestResult;
 
     use crate::{

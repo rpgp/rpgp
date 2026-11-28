@@ -1,12 +1,11 @@
 #![no_main]
 
-use chacha20::ChaCha8Rng;
 use libfuzzer_sys::fuzz_target;
 use pgp::{
     composed::Deserializable,
     types::{EncryptionKey, KeyDetails, Password, SigningKey, VerifyingKey},
 };
-use rand::SeedableRng;
+use rand::{rngs::ChaCha8Rng, SeedableRng};
 
 // build secret key from binary
 fuzz_target!(|data: &[u8]| {

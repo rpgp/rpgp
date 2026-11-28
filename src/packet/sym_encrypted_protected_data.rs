@@ -421,9 +421,8 @@ impl<R: BufRead> StreamDecryptor<R> {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use chacha20::ChaCha8Rng;
     use proptest::{collection::vec, prelude::*};
-    use rand::{Rng, SeedableRng};
+    use rand::{Rng, SeedableRng, rngs::ChaCha8Rng};
 
     use super::*;
     use crate::{

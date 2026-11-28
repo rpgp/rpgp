@@ -8,7 +8,6 @@ extern crate smallvec;
 use std::{fs::File, io::Read, path::Path};
 
 use buffer_redux::BufReader;
-use chacha20::ChaCha20Rng;
 use pgp::{
     armor,
     composed::{
@@ -31,7 +30,7 @@ use pgp::{
         StringToKey, Tag, Timestamp,
     },
 };
-use rand::SeedableRng;
+use rand::{SeedableRng, rngs::ChaCha20Rng};
 use rsa::traits::PublicKeyParts;
 use testresult::TestResult;
 

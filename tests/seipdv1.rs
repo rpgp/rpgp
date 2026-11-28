@@ -1,6 +1,5 @@
 use std::io::Read;
 
-use chacha20::ChaCha8Rng;
 use pgp::{
     composed::{
         DecryptionOptions, Edata, Message, MessageBuilder, PlainSessionKey, RawSessionKey, TheRing,
@@ -9,7 +8,7 @@ use pgp::{
     packet::{ProtectedDataConfig, SymEncryptedProtectedDataConfig},
     types::Seipdv1ReadMode,
 };
-use rand::{CryptoRng, Rng, SeedableRng};
+use rand::{CryptoRng, Rng, SeedableRng, rngs::ChaCha8Rng};
 use rayon::prelude::*;
 use snafu::AsErrorSource;
 

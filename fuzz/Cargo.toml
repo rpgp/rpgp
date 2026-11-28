@@ -10,9 +10,8 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 
-rand = "0.10"
 # for non-deterministic simple PRNG
-chacha20 = { version = "0.10", features = ["rng"] }
+rand = { version = "0.10", features = ["chacha"] }
 # needed for a test harness
 buffer-redux = { version = "1.0.0", default-features = false }
 

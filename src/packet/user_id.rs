@@ -191,9 +191,8 @@ impl PacketTrait for UserId {
 
 #[cfg(test)]
 mod tests {
-    use chacha20::ChaCha8Rng;
     use proptest::prelude::*;
-    use rand::SeedableRng;
+    use rand::{SeedableRng, rngs::ChaCha8Rng};
 
     use super::*;
     use crate::{

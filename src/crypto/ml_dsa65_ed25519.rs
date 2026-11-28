@@ -147,12 +147,11 @@ pub fn verify(
 
 #[cfg(test)]
 mod tests {
-    use chacha20::ChaCha8Rng;
     use curve25519_dalek::{
         Scalar, constants::ED25519_BASEPOINT_POINT, edwards::EdwardsPoint, traits::Identity,
     };
     use proptest::prelude::*;
-    use rand::SeedableRng;
+    use rand::{SeedableRng, rngs::ChaCha8Rng};
 
     use super::*;
 

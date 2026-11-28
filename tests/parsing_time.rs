@@ -3,7 +3,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-use chacha20::ChaCha8Rng;
 use pgp::{
     composed::{
         ArmorOptions, CleartextSignedMessage, Deserializable, Message, MessageBuilder,
@@ -11,7 +10,7 @@ use pgp::{
     },
     types::Password,
 };
-use rand::SeedableRng;
+use rand::{SeedableRng, rngs::ChaCha8Rng};
 
 /// Parsing these inputs takes milliseconds in linear time, and tens of seconds in quadratic time.
 const LIMIT: Duration = Duration::from_secs(1);

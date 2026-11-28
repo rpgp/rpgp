@@ -264,7 +264,7 @@ pub fn verify(
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
-    use rand::{Rng, SeedableRng};
+    use rand::{Rng, SeedableRng, rngs::ChaCha8Rng};
 
     use super::*;
     use crate::crypto::Decryptor;
@@ -273,7 +273,7 @@ mod tests {
     /// octets were zero) decrypts like any other.
     #[test]
     fn decrypts_a_ciphertext_shorter_than_the_modulus() {
-        let mut rng = chacha20::ChaCha8Rng::seed_from_u64(0);
+        let mut rng = ChaCha8Rng::seed_from_u64(0);
         let key = SecretKey::generate(&mut rng, 1024).expect("key");
         let public = key.0.to_public_key();
 
@@ -301,7 +301,7 @@ mod tests {
 
     prop_compose! {
         pub fn key_gen()(seed: u64) -> rsa::PrivateKey {
-            let mut rng = chacha20::ChaCha8Rng::seed_from_u64(seed);
+            let mut rng = rand::rngs::ChaCha8Rng::seed_from_u64(seed);
             rsa::PrivateKey::new_unchecked(&mut rng, 512).unwrap()
         }
     }

@@ -1,6 +1,5 @@
 use std::fs::File;
 
-use chacha20::ChaCha8Rng;
 use pgp::{
     composed::{
         CleartextSignedMessage, EncryptionCaps, KeyType, Message, MessageBuilder,
@@ -13,7 +12,7 @@ use pgp::{
     },
     types::{KeyDetails, KeyVersion},
 };
-use rand::SeedableRng;
+use rand::{SeedableRng, rngs::ChaCha8Rng};
 
 const MSG: &str = "hello world\n";
 

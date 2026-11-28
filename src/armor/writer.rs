@@ -156,8 +156,7 @@ mod tests {
 
     use std::io;
 
-    use chacha20::ChaCha8Rng;
-    use rand::{RngExt, SeedableRng};
+    use rand::{RngExt, SeedableRng, rngs::ChaCha8Rng};
     use rand_xorshift::XorShiftRng;
 
     use super::*;

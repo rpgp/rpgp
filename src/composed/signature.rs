@@ -230,8 +230,7 @@ fn next<I: Iterator<Item = Result<Packet>>>(
 
 #[cfg(test)]
 mod tests {
-    use chacha20::ChaCha20Rng;
-    use rand::{Rng, SeedableRng, prelude::IndexedRandom};
+    use rand::{Rng, SeedableRng, prelude::IndexedRandom, rngs::ChaCha20Rng};
 
     use crate::{
         composed::{Deserializable, DetachedSignature, SignedSecretKey, SubpacketConfig},

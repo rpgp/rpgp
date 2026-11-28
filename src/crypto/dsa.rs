@@ -406,7 +406,7 @@ mod tests {
 
     prop_compose! {
         pub fn key_gen()(seed: u64) -> dsa::SigningKey {
-            let mut rng = chacha20::ChaCha8Rng::seed_from_u64(seed);
+            let mut rng = rand::rngs::ChaCha8Rng::seed_from_u64(seed);
             #[allow(deprecated)]
             let Ok(components) = Components::try_generate_from_rng_with_key_size(&mut rng, KeySize::DSA_1024_160);
             let Ok(out) = SigningKey::try_generate_from_rng_with_components(&mut rng, components);

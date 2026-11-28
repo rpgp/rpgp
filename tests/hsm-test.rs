@@ -1,7 +1,6 @@
 #![allow(clippy::result_large_err)]
 use std::{fmt::Debug, fs::File};
 
-use chacha20::ChaCha8Rng;
 use p256::pkcs8::DecodePrivateKey;
 use pgp::{
     adapter::{EcdsaSigner, RsaSigner},
@@ -16,7 +15,7 @@ use pgp::{
         Password, PkeskBytes, PublicParams, SignatureBytes, SigningKey, Timestamp, VerifyingKey,
     },
 };
-use rand::SeedableRng;
+use rand::{SeedableRng, rngs::ChaCha8Rng};
 
 #[derive(Debug, Clone)]
 pub struct FakeHsm {

@@ -422,8 +422,7 @@ fn read_cleartext_body<B: BufRead>(b: &mut B) -> Result<(String, String)> {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use chacha20::ChaCha8Rng;
-    use rand::SeedableRng;
+    use rand::{SeedableRng, rngs::ChaCha8Rng};
 
     use super::*;
     use crate::composed::{Any, Deserializable, SignedPublicKey, SignedSecretKey};

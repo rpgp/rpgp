@@ -640,8 +640,7 @@ impl KeyType {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use chacha20::ChaCha8Rng;
-    use rand::SeedableRng;
+    use rand::{SeedableRng, rngs::ChaCha8Rng};
     use smallvec::smallvec;
 
     use super::*;
