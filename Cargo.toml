@@ -76,7 +76,7 @@ rand = { version = "0.10", default-features = false }
 ripemd = { version = "0.2", features = ["oid"] }
 rsa = { version = "0.10", default-features = false, features = ["pkcs1v15"] }
 sha1 = { version = "0.11", features = ["oid"] }
-sha1-checked = { version = "0.11.0-rc.0", features = ["zeroize"] }
+sha1-checked = { version = "=0.11.0-rc.0", features = ["zeroize"] }
 sha2 = { version = "0.11", features = ["oid"] }
 sha3 = { version = "0.12", features = ["oid"] }
 signature = "3"
@@ -89,8 +89,8 @@ aes-gcm = { version = "0.11", default-features = false, features = ["aes"] }
 eax = { version = "0.6", default-features = false }
 ocb3 = { version = "0.2", default-features = false }
 aes-kw = { version = "0.3" }
-ed448-goldilocks = { version = "0.14.0-pre.15", default-features = false, features = ["signing"] }
-x448 = { version = "0.14.0-pre.12", default-features = false, features = ["static_secrets"] }
+ed448-goldilocks = { version = "=0.14.0-pre.15", default-features = false, features = ["signing"] }
+x448 = { version = "=0.14.0-pre.12", default-features = false, features = ["static_secrets"] }
 x25519-dalek = { version = "3", default-features = false, features = [
     "precomputed-tables",
     "zeroize",
@@ -100,7 +100,7 @@ x25519-dalek = { version = "3", default-features = false, features = [
 # PQC
 ml-kem = { version = "0.3", features = ["zeroize", "hazmat"], optional = true }
 ml-dsa = { version = "0.1", features = ["zeroize"], optional = true }
-slh-dsa = { version = "0.2.0-rc.5", optional = true }
+slh-dsa = { version = "=0.2.0-rc.5", optional = true }
 replace_with = "0.1.8"
 
 # WASM helpers
