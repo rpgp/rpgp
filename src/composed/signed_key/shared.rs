@@ -10,11 +10,11 @@ use crate::{
         key::KeyDetails,
         signed_key::{SignedPublicKey, SignedSecretKey},
     },
-    errors::Result,
+    errors::{Result, ensure},
     packet,
     packet::{Features, KeyFlags, PacketTrait, SignatureVersion},
     ser::Serialize,
-    types::{PacketLength, SignedUser, SignedUserAttribute, VerifyingKey},
+    types::{KeyVersion, PacketLength, SignedUser, SignedUserAttribute, VerifyingKey},
 };
 
 /// Shared details between secret and public keys.
@@ -111,6 +111,18 @@ impl SignedKeyDetails {
         self.verify_attributes(key)?;
         self.verify_revocation_signatures(key)?;
         self.verify_direct_signatures(key)?;
+
+        let has_key_signature =
+            !self.direct_signatures.is_empty() || !self.revocation_signatures.is_empty();
+        if key.version() == KeyVersion::V6 {
+            // RFC 9580, 10.1.1 and 10.1.2
+            ensure!(has_key_signature, "missing direct key signature");
+        } else {
+            ensure!(
+                has_key_signature || !self.users.is_empty() || !self.user_attributes.is_empty(),
+                "missing self-signature"
+            );
+        }
 
         Ok(())
     }
