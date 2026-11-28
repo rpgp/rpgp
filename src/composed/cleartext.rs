@@ -69,7 +69,7 @@ where {
     {
         let hashed_subpackets = vec![
             Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::now()))?,
-            Subpacket::regular(SubpacketData::IssuerFingerprint(key.fingerprint()))?,
+            Subpacket::regular(SubpacketData::IssuerFingerprint(key.fingerprint().into()))?,
         ];
 
         let mut config = SignatureConfig::from_key(rng, key, SignatureType::Text)?;

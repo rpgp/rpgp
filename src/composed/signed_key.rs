@@ -17,7 +17,7 @@
 //! # const DATA :&'static [u8] = b"Hello World";
 //! # use pgp::composed::{self, KeyType, KeyDetails, SecretKeyParamsBuilder};
 //! # use pgp::errors::Result;
-//! # use pgp::packet::{self, KeyFlags, UserAttribute, SignatureVersionSpecific, UserId};
+//! # use pgp::packet::{self, KeyFlags, UserAttribute, SignatureVersionSpecific, UserId, PreferredCompressionAlgorithms, PreferredSymmetricAlgorithms, PreferredHashAlgorithms};
 //! # use pgp::crypto::{self, sym::SymmetricKeyAlgorithm, hash::HashAlgorithm, public_key::PublicKeyAlgorithm};
 //! # use pgp::types::{self, VerifyingKey, SigningKey, CompressionAlgorithm, Password};
 //! # use rand::thread_rng;
@@ -29,15 +29,15 @@
 //! # .can_certify(false)
 //! # .can_sign(true)
 //! # .primary_user_id("Me <me@example.com>".into())
-//! # .preferred_symmetric_algorithms(smallvec![
+//! # .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([
 //! #     SymmetricKeyAlgorithm::AES256,
-//! # ])
-//! # .preferred_hash_algorithms(smallvec![
+//! # ]))
+//! # .preferred_hash_algorithms(PreferredHashAlgorithms::from([
 //! #     HashAlgorithm::Sha256,
-//! # ])
-//! # .preferred_compression_algorithms(smallvec![
+//! # ]))
+//! # .preferred_compression_algorithms(PreferredCompressionAlgorithms::from([
 //! #     CompressionAlgorithm::ZLIB,
-//! # ]);
+//! # ]));
 //! # let secret_key_params = key_params.build().expect("Must be able to create secret key params");
 //! # let signed_secret_key = secret_key_params.generate(thread_rng()).expect("Failed to generate a plain key.");
 //! # let public_key = signed_secret_key.public_key();
@@ -79,7 +79,7 @@
 //!         hash_alg: HashAlgorithm::Sha256,
 //!         hashed_subpackets: vec![
 //!             packet::Subpacket::regular(packet::SubpacketData::SignatureCreationTime(now)).unwrap(),
-//!             packet::Subpacket::regular(packet::SubpacketData::IssuerFingerprint(signing_key.fingerprint())).unwrap(),
+//!             packet::Subpacket::regular(packet::SubpacketData::IssuerFingerprint(signing_key.fingerprint().into())).unwrap(),
 //!         ],
 //!         unhashed_subpackets: vec![],
 //!         version_specific: SignatureVersionSpecific::V4,

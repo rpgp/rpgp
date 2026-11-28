@@ -321,7 +321,8 @@ mod tests {
                 .unwrap();
 
         let hashed = vec![
-            Subpacket::regular(SubpacketData::IssuerFingerprint(alice.fingerprint())).unwrap(),
+            Subpacket::regular(SubpacketData::IssuerFingerprint(alice.fingerprint().into()))
+                .unwrap(),
             Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::now())).unwrap(),
             Subpacket::regular(SubpacketData::PolicyURI("foo".into())).unwrap(),
         ];
@@ -362,7 +363,8 @@ mod tests {
                 .unwrap();
 
         let hashed = vec![
-            Subpacket::regular(SubpacketData::IssuerFingerprint(alice.fingerprint())).unwrap(),
+            Subpacket::regular(SubpacketData::IssuerFingerprint(alice.fingerprint().into()))
+                .unwrap(),
             Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::now())).unwrap(),
             Subpacket::regular(SubpacketData::PolicyURI("foo".into())).unwrap(),
         ];

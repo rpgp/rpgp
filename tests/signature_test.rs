@@ -45,7 +45,10 @@ fn sig_type_confusion_message() {
 
     config.hashed_subpackets = vec![
         Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::now())).unwrap(),
-        Subpacket::regular(SubpacketData::IssuerFingerprint(bob_primary.fingerprint())).unwrap(),
+        Subpacket::regular(SubpacketData::IssuerFingerprint(
+            bob_primary.fingerprint().into(),
+        ))
+        .unwrap(),
     ];
 
     // Make a normal certification signature packet
