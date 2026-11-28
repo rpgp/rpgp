@@ -110,7 +110,7 @@ impl Subpacket {
             SubpacketData::KeyServerPreferences(_) => SubpacketType::KeyServerPreferences,
             SubpacketData::KeyFlags(_) => SubpacketType::KeyFlags,
             SubpacketData::Features(_) => SubpacketType::Features,
-            SubpacketData::RevocationReason(_, _) => SubpacketType::RevocationReason,
+            SubpacketData::RevocationReason(_) => SubpacketType::RevocationReason,
             SubpacketData::IsPrimary(_) => SubpacketType::PrimaryUserId,
             SubpacketData::Revocable(_) => SubpacketType::Revocable,
             SubpacketData::EmbeddedSignature(_) => SubpacketType::EmbeddedSignature,
@@ -169,9 +169,8 @@ impl Serialize for SubpacketData {
             SubpacketData::Features(features) => {
                 features.to_writer(writer)?;
             }
-            SubpacketData::RevocationReason(code, reason) => {
-                writer.write_u8((*code).into())?;
-                writer.write_all(reason)?;
+            SubpacketData::RevocationReason(reason) => {
+                reason.to_writer(writer)?;
             }
             SubpacketData::IsPrimary(is_primary) => {
                 writer.write_u8((*is_primary).into())?;
@@ -272,11 +271,7 @@ impl Serialize for SubpacketData {
             SubpacketData::KeyServerPreferences(prefs) => prefs.len(),
             SubpacketData::KeyFlags(flags) => flags.write_len(),
             SubpacketData::Features(features) => features.write_len(),
-
-            SubpacketData::RevocationReason(_, reason) => {
-                // 1 byte for revocation code + n for the reason
-                1 + reason.len()
-            }
+            SubpacketData::RevocationReason(reason) => reason.write_len(),
             SubpacketData::IsPrimary(_) => 1,
             SubpacketData::Revocable(_) => 1,
             SubpacketData::EmbeddedSignature(sig) => (*sig).write_len(),

@@ -12,7 +12,7 @@ use crate::{
         sym::SymmetricKeyAlgorithm,
     },
     errors::Result,
-    packet::{Features, IssuerFingerprint, KeyFlags, Notation, RevocationCode, Signature},
+    packet::{Features, IssuerFingerprint, KeyFlags, Notation, RevocationReason, Signature},
     parsing_reader::BufReadParsing,
     ser::Serialize,
     types::{
@@ -337,16 +337,7 @@ pub enum SubpacketData {
     ),
     KeyFlags(KeyFlags),
     Features(Features),
-    RevocationReason(
-        RevocationCode,
-        #[cfg_attr(
-            test,
-            proptest(
-                strategy = "prop::collection::vec(any::<u8>(), 0..=128).prop_map(Bytes::from)"
-            )
-        )]
-        Bytes,
-    ),
+    RevocationReason(RevocationReason),
     IsPrimary(bool),
     Revocable(bool),
     EmbeddedSignature(Box<Signature>),

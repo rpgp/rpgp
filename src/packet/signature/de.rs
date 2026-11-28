@@ -3,17 +3,14 @@ use std::{io::BufRead, str};
 use log::{debug, warn};
 use smallvec::SmallVec;
 
-use super::{KeyFlags, Signature, SignatureType, SignatureVersion};
+use super::{KeyFlags, RevocationReason, Signature, SignatureType, SignatureVersion};
 use crate::{
     crypto::{
         aead::AeadAlgorithm, hash::HashAlgorithm, public_key::PublicKeyAlgorithm,
         sym::SymmetricKeyAlgorithm,
     },
     errors::{Result, bail, ensure, ensure_eq, format_err, unsupported_err},
-    packet::{
-        Notation, PacketHeader, RevocationCode, Subpacket, SubpacketData, SubpacketLength,
-        SubpacketType,
-    },
+    packet::{Notation, PacketHeader, Subpacket, SubpacketData, SubpacketLength, SubpacketType},
     parsing_reader::BufReadParsing,
     ser::Serialize,
     types::{
@@ -625,11 +622,10 @@ fn signers_userid<B: BufRead>(mut i: B) -> Result<SubpacketData> {
 
 /// Parse a Reason for Revocation subpacket
 /// Ref: https://www.rfc-editor.org/rfc/rfc9580.html#name-key-flags
-fn rev_reason<B: BufRead>(mut i: B) -> Result<SubpacketData> {
-    let code = i.read_u8().map(RevocationCode::from)?;
-    let reason = i.rest()?.freeze();
+fn rev_reason<B: BufRead>(i: B) -> Result<SubpacketData> {
+    let reason = RevocationReason::try_from_reader(i)?;
 
-    Ok(SubpacketData::RevocationReason(code, reason))
+    Ok(SubpacketData::RevocationReason(reason))
 }
 
 /// Parse a Features subpacket
@@ -804,6 +800,9 @@ SW+kj0jFDKC2xb/o8hbkTpwPtsoI
         let rc = sig.signature.revocation_reason_code();
 
         assert!(rc.is_some());
-        assert!(matches!(rc.unwrap(), RevocationCode::Other(0x42)));
+        assert!(matches!(
+            rc.unwrap(),
+            crate::packet::RevocationCode::Other(0x42)
+        ));
     }
 }

@@ -1,9 +1,5 @@
-use std::{
-    cmp::Ordering,
-    io::{BufRead, Read},
-};
+use std::{cmp::Ordering, io::Read};
 
-use bitfields::bitfield;
 use byteorder::{BigEndian, ByteOrder, WriteBytesExt};
 use bytes::Bytes;
 use digest::DynDigest;
@@ -24,8 +20,6 @@ use crate::{
         PacketHeader, PacketTrait, SignatureVersionSpecific, Subpacket, SubpacketData,
         signature::SignatureConfig,
     },
-    parsing::BufParsing,
-    parsing_reader::BufReadParsing,
     ser::Serialize,
     types::{
         self, CompressionAlgorithm, ExpirationDuration, KeyDetails, KeyId, KeyVersion,
@@ -35,11 +29,15 @@ use crate::{
 
 mod features;
 mod issuer_fingerprint;
+mod key_flags;
 mod notation;
+mod revocation_reason;
 
 pub use features::{Features, KnownFeatures};
 pub use issuer_fingerprint::IssuerFingerprint;
+pub use key_flags::KeyFlags;
 pub use notation::Notation;
+pub use revocation_reason::{RevocationCode, RevocationReason};
 
 /// Signature Packet
 ///
@@ -956,10 +954,10 @@ impl Signature {
         })
     }
 
-    pub fn revocation_reason_code(&self) -> Option<&RevocationCode> {
+    pub fn revocation_reason_code(&self) -> Option<RevocationCode> {
         self.config().and_then(|c| {
             c.hashed_subpackets().find_map(|p| match &p.data {
-                SubpacketData::RevocationReason(code, _) => Some(code),
+                SubpacketData::RevocationReason(reason) => Some(reason.code),
                 _ => None,
             })
         })
@@ -968,7 +966,7 @@ impl Signature {
     pub fn revocation_reason_string(&self) -> Option<&Bytes> {
         self.config().and_then(|c| {
             c.hashed_subpackets().find_map(|p| match &p.data {
-                SubpacketData::RevocationReason(_, reason) => Some(reason),
+                SubpacketData::RevocationReason(reason) => Some(&reason.reason),
                 _ => None,
             })
         })
@@ -1246,280 +1244,6 @@ pub const CERTIFICATION_SIGNATURE_TYPES: &[SignatureType] = &[
     SignatureType::CertPersona,
 ];
 
-/// Key Flags signature subpacket
-///
-/// A key flag is a semantical annotation to specify which OpenPGP operations a component key
-/// is intended for.
-///
-/// Key flags usually consist of only 1 byte, but the specification allows extension of the field,
-/// making it potentially arbitrarily long.
-/// Fields that are currently reserved in the specification can make Key Flags up to 2 bytes long.
-///
-/// Ref <https://www.rfc-editor.org/rfc/rfc9580.html#name-key-flags>
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct KeyFlags {
-    /// Handles the first two bytes.
-    known: KnownKeyFlags,
-    /// Any additional key flag bytes.
-    rest: Option<Bytes>,
-    /// Need to store this, to fully roundtrip..
-    original_len: usize,
-}
-
-impl Default for KeyFlags {
-    fn default() -> Self {
-        Self {
-            known: KnownKeyFlags::default(),
-            rest: None,
-            original_len: 1,
-        }
-    }
-}
-
-impl KeyFlags {
-    /// Parse the key flags from the given buffer.
-    pub fn try_from_reader<B: BufRead>(mut reader: B) -> Result<Self> {
-        let mut buf = reader.rest()?.freeze();
-        let remaining = buf.len();
-
-        if remaining == 0 {
-            return Ok(Self {
-                known: KnownKeyFlags::default(),
-                rest: None,
-                original_len: remaining,
-            });
-        }
-        if remaining == 1 {
-            let known = KnownKeyFlags::from_bits(buf.read_u8()? as u16);
-            return Ok(Self {
-                known,
-                rest: None,
-                original_len: remaining,
-            });
-        }
-        if remaining == 2 {
-            let known = KnownKeyFlags::from_bits(buf.read_le_u16()?);
-            return Ok(Self {
-                known,
-                rest: None,
-                original_len: remaining,
-            });
-        }
-        let known = KnownKeyFlags::from_bits(buf.read_le_u16()?);
-        let rest = Some(buf.rest());
-        Ok(Self {
-            known,
-            rest,
-            original_len: remaining,
-        })
-    }
-
-    pub fn set_certify(&mut self, val: bool) {
-        self.known.set_certify(val);
-    }
-    pub fn set_encrypt_comms(&mut self, val: bool) {
-        self.known.set_encrypt_comms(val);
-    }
-    pub fn set_encrypt_storage(&mut self, val: bool) {
-        self.known.set_encrypt_storage(val);
-    }
-    pub fn set_sign(&mut self, val: bool) {
-        self.known.set_sign(val);
-    }
-    pub fn set_shared(&mut self, val: bool) {
-        self.known.set_shared(val);
-    }
-    pub fn set_authentication(&mut self, val: bool) {
-        self.known.set_authentication(val);
-    }
-    #[cfg(feature = "draft-wussler-openpgp-forwarding")]
-    pub fn set_draft_decrypt_forwarded(&mut self, val: bool) {
-        self.known.set_draft_decrypt_forwarded(val);
-    }
-    pub fn set_group(&mut self, val: bool) {
-        self.known.set_group(val);
-    }
-
-    /// Sets reserved flag 0x0004 also known as ADSK flag.
-    ///
-    /// It is a reserved flag also known as ADSK flag
-    /// since GnuPG 2.4.1 uses it to support
-    /// proprietary Additional Decryption SubKey feature:
-    /// <https://www.gnupg.org/blog/20230321-adsk.html>
-    pub fn set_adsk(&mut self, val: bool) {
-        self.known.set_adsk(val);
-    }
-
-    pub fn set_timestamping(&mut self, val: bool) {
-        self.known.set_timestamping(val);
-    }
-
-    pub fn certify(&self) -> bool {
-        self.known.certify()
-    }
-
-    pub fn encrypt_comms(&self) -> bool {
-        self.known.encrypt_comms()
-    }
-
-    pub fn encrypt_storage(&self) -> bool {
-        self.known.encrypt_storage()
-    }
-
-    pub fn sign(&self) -> bool {
-        self.known.sign()
-    }
-
-    pub fn shared(&self) -> bool {
-        self.known.shared()
-    }
-
-    pub fn authentication(&self) -> bool {
-        self.known.authentication()
-    }
-
-    /// Draft key flag: "This key may be used for forwarded communication"
-    ///
-    /// Ref <https://datatracker.ietf.org/doc/html/draft-wussler-openpgp-forwarding#name-key-flag-0x40>
-    pub fn draft_decrypt_forwarded(&self) -> bool {
-        self.known.draft_decrypt_forwarded()
-    }
-
-    pub fn group(&self) -> bool {
-        self.known.group()
-    }
-
-    /// Returns the value of Reserved (ADSK) flag.
-    ///
-    /// RFC 9580 describes this flag as "Reserved (ADSK)" in
-    /// <https://www.rfc-editor.org/rfc/rfc9580.html#name-key-flags>
-    ///
-    /// GnuPG 2.4.1 uses this reserved flag to support
-    /// proprietary Additional Decryption SubKey feature:
-    /// <https://www.gnupg.org/blog/20230321-adsk.html>
-    pub fn adsk(&self) -> bool {
-        self.known.adsk()
-    }
-
-    pub fn timestamping(&self) -> bool {
-        self.known.timestamping()
-    }
-}
-
-impl Serialize for KeyFlags {
-    fn to_writer<W: std::io::Write>(&self, writer: &mut W) -> Result<()> {
-        if self.original_len == 0 {
-            return Ok(());
-        }
-
-        let [a, b] = self.known.into_bits().to_le_bytes();
-        writer.write_u8(a)?;
-
-        if self.original_len > 1 || b != 0 {
-            writer.write_u8(b)?;
-        }
-
-        if let Some(ref rest) = self.rest {
-            writer.write_all(rest)?;
-        }
-        Ok(())
-    }
-
-    fn write_len(&self) -> usize {
-        if self.original_len == 0 {
-            return 0;
-        }
-        let mut sum = 0;
-        let [_, b] = self.known.into_bits().to_le_bytes();
-        if self.original_len > 1 || b > 0 {
-            sum += 2;
-        } else {
-            sum += 1;
-        }
-
-        if let Some(ref rest) = self.rest {
-            sum += rest.len();
-        }
-        sum
-    }
-}
-
-/// Encodes the known fields of a [`KeyFlags`].
-///
-/// Ref <https://www.rfc-editor.org/rfc/rfc9580.html#name-key-flags>
-#[bitfield(u16, order = lsb)]
-#[derive(PartialEq, Eq)]
-pub struct KnownKeyFlags {
-    #[bits(1)]
-    certify: bool,
-    #[bits(1)]
-    sign: bool,
-    #[bits(1)]
-    encrypt_comms: bool,
-    #[bits(1)]
-    encrypt_storage: bool,
-    #[bits(1)]
-    shared: bool,
-    #[bits(1)]
-    authentication: bool,
-    #[bits(1)]
-    draft_decrypt_forwarded: bool,
-    #[bits(1)]
-    group: bool,
-    #[bits(2)]
-    _padding1: u8,
-
-    /// Non-standard Additional Decryption SubKey flag
-    ///
-    /// It is described as "Reserved (ADSK)" in
-    /// <https://www.rfc-editor.org/rfc/rfc9580.html#name-key-flags>
-    ///
-    /// GnuPG 2.4.1 uses this reserved flag to support
-    /// proprietary Additional Decryption SubKey feature:
-    /// <https://www.gnupg.org/blog/20230321-adsk.html>
-    #[bits(1)]
-    adsk: bool,
-    #[bits(1)]
-    timestamping: bool,
-    #[bits(4)]
-    _padding2: u8,
-}
-
-/// Value of a [`SubpacketData::RevocationReason`] signature subpacket
-///
-/// See <https://www.rfc-editor.org/rfc/rfc9580.html#name-reason-for-revocation>
-#[derive(Debug, PartialEq, Eq, Copy, Clone, FromPrimitive, IntoPrimitive)]
-#[repr(u8)]
-pub enum RevocationCode {
-    /// No reason specified (key revocations or cert revocations)
-    NoReason = 0,
-    /// Key is superseded (key revocations)
-    KeySuperseded = 1,
-    /// Key material has been compromised (key revocations)
-    KeyCompromised = 2,
-    /// Key is retired and no longer used (key revocations)
-    KeyRetired = 3,
-    /// User ID information is no longer valid (cert revocations)
-    CertUserIdInvalid = 32,
-
-    /// Private Use range (from OpenPGP)
-    Private100 = 100,
-    Private101 = 101,
-    Private102 = 102,
-    Private103 = 103,
-    Private104 = 104,
-    Private105 = 105,
-    Private106 = 106,
-    Private107 = 107,
-    Private108 = 108,
-    Private109 = 109,
-    Private110 = 110,
-
-    /// Undefined code
-    #[num_enum(catch_all)]
-    Other(u8),
-}
-
 impl PacketTrait for Signature {
     fn packet_header(&self) -> &PacketHeader {
         &self.packet_header
@@ -1704,26 +1428,6 @@ mod tests {
         }
     }
 
-    impl Arbitrary for KeyFlags {
-        type Parameters = ();
-        type Strategy = BoxedStrategy<Self>;
-
-        fn arbitrary_with(_args: Self::Parameters) -> Self::Strategy {
-            proptest::collection::vec(0u8..255, 1..500)
-                .prop_map(|v| KeyFlags::try_from_reader(&mut &v[..]).unwrap())
-                .boxed()
-        }
-    }
-
-    impl Arbitrary for RevocationCode {
-        type Parameters = ();
-        type Strategy = BoxedStrategy<Self>;
-
-        fn arbitrary_with(_args: Self::Parameters) -> Self::Strategy {
-            any::<u8>().prop_map(RevocationCode::from).boxed()
-        }
-    }
-
     #[test]
     fn unhashed_area_modification() {
         fn subpacket_type_list(sig: &Signature) -> Vec<SubpacketType> {
@@ -1809,22 +1513,5 @@ pwsJtT3sJB2q5NoA
             &subpacket_type_list(&sig),
             &[SubpacketType::Notation, SubpacketType::Notation]
         );
-    }
-
-    proptest! {
-        #[test]
-        fn keyflags_write_len(flags: KeyFlags) {
-            let mut buf = Vec::new();
-            flags.to_writer(&mut buf).unwrap();
-            prop_assert_eq!(buf.len(), flags.write_len());
-        }
-
-        #[test]
-        fn keyflags_packet_roundtrip(flags: KeyFlags) {
-            let mut buf = Vec::new();
-            flags.to_writer(&mut buf).unwrap();
-            let new_flags = KeyFlags::try_from_reader(&mut &buf[..]).unwrap();
-            prop_assert_eq!(flags, new_flags);
-        }
     }
 }
