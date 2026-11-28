@@ -60,8 +60,8 @@ curve25519-dalek = { version = "5.1", default-features = false, features = [
 ] }
 des = "0.9"
 digest = "0.11"
-dsa = { version = "0.7", features = [ "hazmat" ] }
-ecdsa = { version =  "0.17.1", default-features = false }
+dsa = { version = "0.7", features = ["hazmat"] }
+ecdsa = { version = "0.17.1", default-features = false }
 ed25519-dalek = { version = "3", default-features = false, features = ["alloc", "fast", "rand_core", "zeroize"] }
 elliptic-curve = { version = "0.14.3", default-features = false, features = ["alloc", "sec1"] }
 hybrid-array = "0.4.13"
@@ -76,7 +76,7 @@ rand = { version = "0.10", default-features = false }
 ripemd = { version = "0.2", features = ["oid"] }
 rsa = { version = "0.10", default-features = false, features = ["pkcs1v15"] }
 sha1 = { version = "0.11", features = ["oid"] }
-sha1-checked = { version = "0.11.0-rc.0", features = ["zeroize"] }
+sha1-checked = { version = "=0.11.0-rc.0", features = ["zeroize"] }
 sha2 = { version = "0.11", features = ["oid"] }
 sha3 = { version = "0.12", features = ["oid"] }
 signature = "3"
@@ -89,8 +89,8 @@ aes-gcm = { version = "0.11", default-features = false, features = ["aes"] }
 eax = { version = "0.6", default-features = false }
 ocb3 = { version = "0.2", default-features = false }
 aes-kw = { version = "0.3" }
-ed448-goldilocks = { version = "0.14.0-pre.15", default-features = false, features = ["signing"] }
-x448 = { version = "0.14.0-pre.12", default-features = false, features = ["static_secrets"] }
+ed448-goldilocks = { version = "=0.14.0-pre.15", default-features = false, features = ["signing"] }
+x448 = { version = "=0.14.0-pre.12", default-features = false, features = ["static_secrets"] }
 x25519-dalek = { version = "3", default-features = false, features = [
     "precomputed-tables",
     "zeroize",
