@@ -268,9 +268,11 @@ fn ml_kem_encaps<R: CryptoRng + ?Sized>(
 
 #[cfg(test)]
 mod tests {
-    use chacha20::{ChaCha8Rng, ChaCha20Rng};
     use proptest::prelude::*;
-    use rand::{Rng, SeedableRng};
+    use rand::{
+        Rng, SeedableRng,
+        rngs::{ChaCha8Rng, ChaCha20Rng},
+    };
 
     use super::*;
 

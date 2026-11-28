@@ -2,14 +2,13 @@
 
 use std::io::Read;
 
-use chacha20::ChaCha8Rng;
 use libfuzzer_sys::fuzz_target;
 use pgp::{
     composed::{ArmorOptions, Deserializable, Message, MessageBuilder, SignedSecretKey},
     crypto::hash::HashAlgorithm,
     types::Password,
 };
-use rand::SeedableRng;
+use rand::{rngs::ChaCha8Rng, SeedableRng};
 
 // build message and try decryption with a genuine private key
 fuzz_target!(|data: &[u8]| {

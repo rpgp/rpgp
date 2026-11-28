@@ -17,9 +17,9 @@ use pgp::{
     types::Password,
 };
 #[cfg(feature = "fuzzer_seed1")]
-use rand_chacha::rand_core::SeedableRng;
+use rand::rngs::ChaCha8Rng;
 #[cfg(feature = "fuzzer_seed1")]
-use rand_chacha::ChaCha8Rng;
+use rand::SeedableRng;
 
 static KEY: OnceLock<SignedSecretKey> = OnceLock::new();
 

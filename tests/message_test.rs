@@ -11,7 +11,6 @@ extern crate log;
 
 use std::{collections::VecDeque, fs::File, io::BufReader};
 
-use chacha20::ChaCha8Rng;
 use pgp::{
     composed::{
         CleartextSignedMessage, Deserializable, DetachedSignature, KeyType, Message,
@@ -22,7 +21,7 @@ use pgp::{
     ser::Serialize,
     types::{KeyDetails, KeyId, Password},
 };
-use rand::SeedableRng;
+use rand::{SeedableRng, rngs::ChaCha8Rng};
 
 #[derive(Serialize, Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]

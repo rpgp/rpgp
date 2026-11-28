@@ -1,4 +1,3 @@
-use chacha20::ChaCha8Rng;
 use pgp::{
     composed::{Deserializable, DetachedSignature, Message, SignedSecretKey},
     packet::{
@@ -7,7 +6,7 @@ use pgp::{
     ser::Serialize,
     types::{KeyDetails, PacketHeaderVersion, Password, Tag, Timestamp},
 };
-use rand::SeedableRng;
+use rand::{SeedableRng, rngs::ChaCha8Rng};
 
 #[test]
 fn sig_odd() {

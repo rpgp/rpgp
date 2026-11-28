@@ -3,7 +3,6 @@
 //!
 //! From <https://github.com/rpgp/rpgp/security/advisories/GHSA-cr9q-g3mm-67hg>
 
-use chacha20::ChaCha8Rng;
 use pgp::{
     composed::{
         DecryptionOptions, Message, MessageBuilder, PlainSessionKey, RawSessionKey, TheRing,
@@ -14,7 +13,7 @@ use pgp::{
     },
     types::Seipdv1ReadMode,
 };
-use rand::SeedableRng;
+use rand::{SeedableRng, rngs::ChaCha8Rng};
 
 /// Body of the single SEIPD packet the builder emits (no ESK packets).
 fn seipd_body(msg: &[u8]) -> &[u8] {

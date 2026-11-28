@@ -211,9 +211,11 @@ mod tests {
 
     use std::ops::Deref;
 
-    use chacha20::{ChaCha8Rng, ChaCha20Rng};
     use proptest::prelude::*;
-    use rand::{Rng, SeedableRng};
+    use rand::{
+        Rng, SeedableRng,
+        rngs::{ChaCha8Rng, ChaCha20Rng},
+    };
 
     use super::*;
 

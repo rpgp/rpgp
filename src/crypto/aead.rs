@@ -349,9 +349,8 @@ impl ChunkSize {
 mod tests {
     use std::io::Read;
 
-    use chacha20::ChaCha8Rng;
     use log::info;
-    use rand::{RngExt, SeedableRng};
+    use rand::{RngExt, SeedableRng, rngs::ChaCha8Rng};
 
     use super::*;
 
