@@ -1530,8 +1530,7 @@ impl<R: std::io::Read> std::io::Read for SignGenerator<'_, R> {
 
 #[cfg(test)]
 mod tests {
-    use chacha20::ChaCha20Rng;
-    use rand::{RngExt, SeedableRng};
+    use rand::{rngs::ChaCha20Rng, RngExt, SeedableRng};
     use testresult::TestResult;
 
     use super::*;

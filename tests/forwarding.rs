@@ -6,7 +6,6 @@
 
 use std::io::BufReader;
 
-use chacha20::ChaCha8Rng;
 use pgp::{
     armor::{BlockType, Dearmor},
     composed::{
@@ -22,7 +21,7 @@ use pgp::{
         Timestamp,
     },
 };
-use rand::SeedableRng;
+use rand::{rngs::ChaCha8Rng, SeedableRng};
 
 const RECIPIENT_KEY: &str = "-----BEGIN PGP PRIVATE KEY BLOCK-----
 

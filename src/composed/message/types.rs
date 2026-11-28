@@ -1542,8 +1542,7 @@ impl<'a> From<Option<&'a armor::Headers>> for ArmorOptions<'a> {
 mod tests {
     use std::{fs, io::BufReader};
 
-    use chacha20::ChaCha8Rng;
-    use rand::SeedableRng;
+    use rand::{rngs::ChaCha8Rng, SeedableRng};
 
     use super::*;
     use crate::{

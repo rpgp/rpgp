@@ -1,5 +1,4 @@
-use chacha20::ChaCha20Rng;
-use rand::SeedableRng;
+use rand::{rngs::ChaCha20Rng, SeedableRng};
 
 // Tests that check for backward compatibility with older versions of rpgp
 

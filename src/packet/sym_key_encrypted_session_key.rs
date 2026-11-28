@@ -648,8 +648,7 @@ impl PacketTrait for SymKeyEncryptedSessionKey {
 
 #[cfg(test)]
 mod tests {
-    use chacha20::ChaCha8Rng;
-    use rand::SeedableRng;
+    use rand::{rngs::ChaCha8Rng, SeedableRng};
 
     use super::*;
     use crate::crypto::hash::HashAlgorithm;

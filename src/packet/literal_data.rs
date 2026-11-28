@@ -715,8 +715,7 @@ impl<R: io::Read> io::Read for LiteralDataPartialGenerator<R> {
 mod tests {
     use std::io::Read;
 
-    use chacha20::ChaCha20Rng;
-    use rand::{RngExt, SeedableRng};
+    use rand::{rngs::ChaCha20Rng, RngExt, SeedableRng};
 
     use super::*;
     use crate::{

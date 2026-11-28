@@ -1,4 +1,3 @@
-use chacha20::ChaCha8Rng;
 use pgp::{
     composed::{
         Deserializable, KeyType, SecretKeyParamsBuilder, SignedSecretKey, SubkeyParamsBuilder,
@@ -8,7 +7,7 @@ use pgp::{
     ser::Serialize,
     types::{CompressionAlgorithm, KeyVersion, Password},
 };
-use rand::SeedableRng;
+use rand::{rngs::ChaCha8Rng, SeedableRng};
 
 #[test]
 /// Create a TSK with a deeply nested embedded subpacket structure,

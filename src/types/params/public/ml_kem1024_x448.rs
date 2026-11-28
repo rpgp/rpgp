@@ -64,7 +64,7 @@ mod tests {
 
         fn arbitrary_with(_args: Self::Parameters) -> Self::Strategy {
             fn from_seed(seed: u64) -> MlKem1024X448PublicParams {
-                let mut rng = chacha20::ChaCha8Rng::seed_from_u64(seed);
+                let mut rng = rand::rngs::ChaCha8Rng::seed_from_u64(seed);
 
                 let x = x448::EphemeralSecret::generate_from_rng(&mut rng);
                 let (_, ml) = MlKem1024::generate_keypair_from_rng(&mut rng);

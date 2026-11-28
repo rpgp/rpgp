@@ -62,7 +62,7 @@ mod tests {
 
         fn arbitrary_with(_args: Self::Parameters) -> Self::Strategy {
             fn from_seed(seed: u64) -> MlKem768X25519PublicParams {
-                let mut rng = chacha20::ChaCha8Rng::seed_from_u64(seed);
+                let mut rng = rand::rngs::ChaCha8Rng::seed_from_u64(seed);
                 let mut secret_key_bytes = [0u8; 32];
                 rng.fill_bytes(&mut secret_key_bytes);
 

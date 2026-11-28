@@ -321,8 +321,7 @@ impl From<SignedSecretSubKey> for SignedPublicSubKey {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use chacha20::ChaCha8Rng;
-    use rand::SeedableRng;
+    use rand::{rngs::ChaCha8Rng, SeedableRng};
 
     use super::*;
     use crate::{

@@ -1,5 +1,4 @@
 #![cfg(feature = "pqc")]
-use chacha20::ChaCha8Rng;
 use pgp::{
     composed::{
         Deserializable, DetachedSignature, EncryptionCaps, KeyType, Message, MessageBuilder,
@@ -8,7 +7,7 @@ use pgp::{
     crypto::{hash::HashAlgorithm, public_key::PublicKeyAlgorithm, sym::SymmetricKeyAlgorithm},
     types::{KeyDetails, KeyVersion, Password},
 };
-use rand::{CryptoRng, SeedableRng};
+use rand::{rngs::ChaCha8Rng, CryptoRng, SeedableRng};
 use smallvec::smallvec;
 use testresult::TestResult;
 

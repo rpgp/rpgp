@@ -758,9 +758,8 @@ where
 mod tests {
     use std::{io::Read, time::Instant};
 
-    use chacha20::ChaCha8Rng;
     use log::info;
-    use rand::{Rng, SeedableRng};
+    use rand::{rngs::ChaCha8Rng, Rng, SeedableRng};
 
     use super::*;
 

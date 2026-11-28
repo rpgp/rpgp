@@ -153,8 +153,7 @@ fn replace_newlines<'a>(input: &'a [u8], replacement: &[u8]) -> Cow<'a, [u8]> {
 mod tests {
     use std::io::Read;
 
-    use chacha20::ChaCha8Rng;
-    use rand::{RngExt, SeedableRng};
+    use rand::{rngs::ChaCha8Rng, RngExt, SeedableRng};
 
     use super::*;
     use crate::util::test::{check_strings, random_string, ChaosReader};

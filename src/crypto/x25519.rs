@@ -208,9 +208,8 @@ pub fn encrypt<R: CryptoRng + ?Sized>(
 
 #[cfg(test)]
 mod tests {
-    use chacha20::ChaCha20Rng;
     use proptest::prelude::*;
-    use rand::{Rng, SeedableRng};
+    use rand::{rngs::ChaCha20Rng, Rng, SeedableRng};
 
     use super::*;
 

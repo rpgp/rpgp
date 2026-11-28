@@ -759,8 +759,7 @@ where
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use chacha20::ChaCha8Rng;
-    use rand::SeedableRng;
+    use rand::{rngs::ChaCha8Rng, SeedableRng};
 
     use crate::{
         crypto::hash::HashAlgorithm,
