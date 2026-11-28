@@ -5,14 +5,13 @@ use std::{
 };
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use crc24::Crc24Hasher;
 use generic_array::typenum::U64;
 use log::debug;
 use rand::{CryptoRng, Rng};
 
 use super::{ArmorOptions, RawSessionKey};
 use crate::{
-    armor,
+    armor::{self, Crc24Hasher},
     composed::Esk,
     crypto::{
         aead::{AeadAlgorithm, ChunkSize},
@@ -29,7 +28,7 @@ use crate::{
     },
     ser::Serialize,
     types::{
-        CompressionAlgorithm, EncryptionKey, Fingerprint, KeyId, KeyVersion, PacketHeaderVersion,
+        CompressionAlgorithm, EncryptionKey, Fingerprint, KeyVersion, PacketHeaderVersion,
         PacketLength, Password, SigningKey, StringToKey, Tag, Timestamp,
     },
     util::{fill_buffer, TeeWriter},
@@ -445,11 +444,13 @@ impl<R: Read> Builder<'_, R, EncryptionSeipdV1> {
         E: EncryptionKey,
     {
         // Encrypt (asym) the session key using the provided public key.
+        let anonymous = false;
         let pkes = PublicKeyEncryptedSessionKey::from_session_key_v3(
             &mut rng,
             &self.encryption.session_key,
             self.encryption.sym_alg,
             enc,
+            anonymous,
         )?;
         self.encryption.pub_esks.push(pkes);
         Ok(self)
@@ -464,16 +465,14 @@ impl<R: Read> Builder<'_, R, EncryptionSeipdV1> {
         E: EncryptionKey,
     {
         // Encrypt (asym) the session key using the provided public key.
-        let mut pkes = PublicKeyEncryptedSessionKey::from_session_key_v3(
+        let anonymous = true;
+        let pkes = PublicKeyEncryptedSessionKey::from_session_key_v3(
             &mut rng,
             &self.encryption.session_key,
             self.encryption.sym_alg,
             enc,
+            anonymous,
         )?;
-        // Blank out the recipient id
-        if let PublicKeyEncryptedSessionKey::V3 { id, .. } = &mut pkes {
-            *id = KeyId::WILDCARD;
-        }
 
         self.encryption.pub_esks.push(pkes);
         Ok(self)
@@ -610,10 +609,12 @@ impl<R: Read> Builder<'_, R, EncryptionSeipdV2> {
         E: EncryptionKey,
     {
         // Encrypt (asym) the session key using the provided public key.
+        let anonymous = false;
         let pkes = PublicKeyEncryptedSessionKey::from_session_key_v6(
             &mut rng,
             &self.encryption.session_key,
             enc,
+            anonymous,
         )?;
         self.encryption.pub_esks.push(pkes);
         Ok(self)
@@ -628,15 +629,13 @@ impl<R: Read> Builder<'_, R, EncryptionSeipdV2> {
         E: EncryptionKey,
     {
         // Encrypt (asym) the session key using the provided public key.
-        let mut pkes = PublicKeyEncryptedSessionKey::from_session_key_v6(
+        let anonymous = true;
+        let pkes = PublicKeyEncryptedSessionKey::from_session_key_v6(
             &mut rng,
             &self.encryption.session_key,
             enc,
+            anonymous,
         )?;
-        // Blank out the recipient id
-        if let PublicKeyEncryptedSessionKey::V6 { fingerprint, .. } = &mut pkes {
-            *fingerprint = None;
-        }
 
         self.encryption.pub_esks.push(pkes);
         Ok(self)
@@ -1537,7 +1536,7 @@ mod tests {
         },
         crypto::sym::SymmetricKeyAlgorithm,
         packet::SubpacketType,
-        types::{DecryptionKey, EskType, KeyDetails, Timestamp},
+        types::{DecryptionKey, EskType, KeyDetails, KeyId, Timestamp},
         util::test::{check_strings, random_string, ChaosReader},
     };
 
@@ -1585,7 +1584,14 @@ mod tests {
 
             assert!(decrypted.is_literal());
 
-            assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decrypted
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
             assert_eq!(&decrypted.as_data_vec().unwrap(), &buf);
         }
     }
@@ -1626,7 +1632,14 @@ mod tests {
 
             assert!(decrypted.is_literal());
 
-            assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decrypted
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
             assert_eq!(&decrypted.as_data_vec().unwrap(), &buf);
         }
     }
@@ -1668,7 +1681,14 @@ mod tests {
 
                 assert!(decrypted.is_literal());
 
-                assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+                assert_eq!(
+                    decrypted
+                        .literal_data_header()
+                        .unwrap()
+                        .unwrap()
+                        .file_name(),
+                    ""
+                );
                 assert_eq!(&decrypted.as_data_vec().unwrap(), &buf);
             }
         }
@@ -1709,7 +1729,14 @@ mod tests {
 
             assert!(decrypted.is_literal());
 
-            assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decrypted
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
             assert_eq!(&decrypted.as_data_vec().unwrap(), &buf);
         }
     }
@@ -1739,7 +1766,14 @@ mod tests {
 
             assert!(decrypted.is_literal());
 
-            assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decrypted
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
             assert_eq!(&decrypted.as_data_vec().unwrap(), &buf);
         }
     }
@@ -1781,7 +1815,14 @@ mod tests {
 
             assert!(decrypted.is_literal());
 
-            assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decrypted
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
             assert_eq!(&decrypted.as_data_vec().unwrap(), &buf);
         }
     }
@@ -1838,7 +1879,14 @@ mod tests {
                 message.decrypt_the_ring(ring, false).expect("decryption");
             assert!(decrypted.is_literal());
 
-            assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decrypted
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
             assert_eq!(&decrypted.as_data_vec().unwrap(), &buf);
 
             dbg!(&result);
@@ -1874,7 +1922,14 @@ mod tests {
 
             assert!(decrypted.is_literal());
 
-            assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decrypted
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
 
             check_strings(
                 decrypted.as_data_string().unwrap(),
@@ -1918,7 +1973,14 @@ mod tests {
 
             assert!(decrypted.is_literal());
 
-            assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decrypted
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
 
             check_strings(
                 decrypted.as_data_string().unwrap(),
@@ -1972,7 +2034,14 @@ mod tests {
 
             assert!(decrypted.is_literal());
 
-            assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decrypted
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
 
             check_strings(
                 decrypted.as_data_string().unwrap(),
@@ -2022,7 +2091,10 @@ mod tests {
             assert!(message.is_one_pass_signed());
             message.verify(skey.public_key()).expect("signed");
 
-            assert_eq!(message.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                message.literal_data_header().unwrap().unwrap().file_name(),
+                ""
+            );
         }
     }
 
@@ -2085,7 +2157,10 @@ mod tests {
             assert!(message.is_one_pass_signed());
             message.verify(skey.public_key()).expect("signed");
 
-            assert_eq!(message.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                message.literal_data_header().unwrap().unwrap().file_name(),
+                ""
+            );
         }
     }
 
@@ -2129,7 +2204,14 @@ mod tests {
 
             assert!(decrypted.is_literal());
 
-            assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decrypted
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
             assert_eq!(&decrypted.as_data_vec().unwrap(), &buf);
         }
     }
@@ -2194,7 +2276,14 @@ mod tests {
             );
             decompressed.verify(skey.public_key()).expect("signed");
 
-            assert_eq!(decompressed.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decompressed
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
         }
     }
 
@@ -2292,7 +2381,14 @@ mod tests {
                 assert!(matches!(res[0], VerificationResult::Valid(_)));
                 assert!(matches!(res[1], VerificationResult::Valid(_)));
 
-                assert_eq!(decompressed.literal_data_header().unwrap().file_name(), "");
+                assert_eq!(
+                    decompressed
+                        .literal_data_header()
+                        .unwrap()
+                        .unwrap()
+                        .file_name(),
+                    ""
+                );
             }
         }
         Ok(())
@@ -2379,7 +2475,14 @@ mod tests {
                 };
                 assert_eq!(sig2.hash_alg().unwrap(), HashAlgorithm::Sha512);
 
-                assert_eq!(decompressed.literal_data_header().unwrap().file_name(), "");
+                assert_eq!(
+                    decompressed
+                        .literal_data_header()
+                        .unwrap()
+                        .unwrap()
+                        .file_name(),
+                    ""
+                );
             }
         }
         Ok(())
@@ -2442,6 +2545,17 @@ mod tests {
         builder
             .encrypt_to_key_anonymous(&mut rng, &skey.secret_subkeys[0].public_key())
             .unwrap();
+
+        // Regression test for an incorrect packet length calculation.
+        // Previously due to a bug packet length was calculated
+        // before removing the fingerprint.
+        // Anonymous v6 PKESK is shorter than non-anonymous v6 PKESK:
+        // <https://www.rfc-editor.org/rfc/rfc9580.html#section-5.1.2-3.2>
+        let pkesk = &builder.encryption.pub_esks[0];
+        assert_eq!(
+            pkesk.packet_header().packet_length().maybe_len(),
+            Some(u32::try_from(pkesk.write_len())?),
+        );
 
         let encrypted = builder.to_vec(&mut rng).unwrap();
 
@@ -2509,7 +2623,7 @@ mod tests {
             panic!("should be a signed message")
         };
 
-        let sig = reader.signature(0).unwrap();
+        let sig = reader.signature(0).unwrap().unwrap();
 
         let hashed = &sig.config().unwrap().hashed_subpackets;
         let unhashed = &sig.config().unwrap().unhashed_subpackets;
