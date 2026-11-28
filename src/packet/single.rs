@@ -105,11 +105,12 @@ impl Packet {
             Ok(res) => {
                 if drained_bytes > 0 {
                     warn!("failed to consume data: {drained_bytes} bytes too many");
-                    return Err(Error::PacketTooLarge {
+                    Err(Error::PacketTooLarge {
                         size: drained_bytes,
-                    });
+                    })
+                } else {
+                    Ok(res)
                 }
-                Ok(res)
             }
             Err(Error::PacketParsing { source }) if source.is_incomplete() => {
                 Err(Error::PacketIncomplete { source })
@@ -124,20 +125,19 @@ impl Packet {
             Err(err) => {
                 warn!("invalid packet: {:#?} {:?}", err, packet_header.tag());
 
-                // Mark public subkey packets, so that the composed key parser can skip them.
-                // "Soft" errors are left as they are, they get filtered out before that.
-                let err = match err {
-                    Error::Unsupported { .. } | Error::EllipticCurve { .. } => err,
-                    _ if packet_header.tag() == Tag::PublicSubkey => Error::InvalidPublicSubkey {
-                        source: Box::new(err),
-                    },
-                    _ => err,
-                };
-
                 Err(Error::InvalidPacketContent {
                     source: Box::new(err),
                 })
             }
         }
+        .map_err(|e| {
+            if packet_header.tag() == Tag::PublicSubkey {
+                Error::InvalidPublicSubkey {
+                    source: Box::new(e),
+                }
+            } else {
+                e
+            }
+        })
     }
 }

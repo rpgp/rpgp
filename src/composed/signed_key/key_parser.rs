@@ -286,9 +286,5 @@ where
 
 /// Is this the error for a public subkey packet that failed to parse?
 fn is_invalid_public_subkey(e: &Error) -> bool {
-    matches!(
-        e,
-        Error::InvalidPacketContent { source }
-            if matches!(**source, Error::InvalidPublicSubkey { .. })
-    )
+    matches!(e, Error::InvalidPublicSubkey { .. })
 }
