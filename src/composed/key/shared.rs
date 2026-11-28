@@ -70,7 +70,7 @@ impl KeyDetails {
         let subpackets_with_metadata = || -> Result<Vec<Subpacket>> {
             Ok(vec![
                 Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::now()))?,
-                Subpacket::regular(SubpacketData::IssuerFingerprint(key.fingerprint()))?,
+                Subpacket::regular(SubpacketData::IssuerFingerprint(key.fingerprint().into()))?,
                 Subpacket::regular(SubpacketData::KeyFlags(self.keyflags.clone()))?,
                 Subpacket::regular(SubpacketData::Features(self.features.clone()))?,
                 Subpacket::regular(SubpacketData::PreferredSymmetricAlgorithms(
@@ -91,7 +91,7 @@ impl KeyDetails {
         let basic_subpackets = || -> Result<Vec<Subpacket>> {
             Ok(vec![
                 Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::now()))?,
-                Subpacket::regular(SubpacketData::IssuerFingerprint(key.fingerprint()))?,
+                Subpacket::regular(SubpacketData::IssuerFingerprint(key.fingerprint().into()))?,
             ])
         };
 

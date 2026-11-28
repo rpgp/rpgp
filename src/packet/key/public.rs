@@ -233,7 +233,7 @@ impl PublicSubkey {
             Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::now()))?,
             Subpacket::regular(SubpacketData::KeyFlags(keyflags))?,
             Subpacket::regular(SubpacketData::IssuerFingerprint(
-                primary_sec_key.fingerprint(),
+                primary_sec_key.fingerprint().into(),
             ))?,
         ];
 
@@ -471,7 +471,7 @@ impl PubKeyInner {
         let mut config = SignatureConfig::from_key(&mut rng, key, sig_type)?;
         config.hashed_subpackets = vec![
             Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::now()))?,
-            Subpacket::regular(SubpacketData::IssuerFingerprint(key.fingerprint()))?,
+            Subpacket::regular(SubpacketData::IssuerFingerprint(key.fingerprint().into()))?,
         ];
         if key.version() <= KeyVersion::V4 {
             config.unhashed_subpackets = vec![Subpacket::regular(SubpacketData::IssuerKeyId(

@@ -183,7 +183,7 @@ impl SecretSubkey {
 
         config.hashed_subpackets = vec![
             Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::now()))?,
-            Subpacket::regular(SubpacketData::IssuerFingerprint(self.fingerprint()))?,
+            Subpacket::regular(SubpacketData::IssuerFingerprint(self.fingerprint().into()))?,
         ];
 
         // If the version of the issuer is greater than 4, this subpacket MUST NOT be included in
@@ -746,7 +746,7 @@ where
     let mut config = SignatureConfig::from_key(&mut rng, key, sig_typ)?;
     config.hashed_subpackets = vec![
         Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::now()))?,
-        Subpacket::regular(SubpacketData::IssuerFingerprint(key.fingerprint()))?,
+        Subpacket::regular(SubpacketData::IssuerFingerprint(key.fingerprint().into()))?,
     ];
     if key.version() <= KeyVersion::V4 {
         config.unhashed_subpackets = vec![Subpacket::regular(SubpacketData::IssuerKeyId(

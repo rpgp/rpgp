@@ -28,10 +28,14 @@ use crate::{
     parsing_reader::BufReadParsing,
     ser::Serialize,
     types::{
-        self, CompressionAlgorithm, ExpirationDuration, Fingerprint, KeyDetails, KeyId, KeyVersion,
+        self, CompressionAlgorithm, ExpirationDuration, KeyDetails, KeyId, KeyVersion,
         PacketLength, SignatureBytes, Tag, Timestamp, VerifyingKey,
     },
 };
+
+mod issuer_fingerprint;
+
+pub use issuer_fingerprint::IssuerFingerprint;
 
 /// Signature Packet
 ///
@@ -867,7 +871,7 @@ impl Signature {
         self.config().map(|c| c.issuer_key_id()).unwrap_or_default()
     }
 
-    pub fn issuer_fingerprint(&self) -> Vec<&Fingerprint> {
+    pub fn issuer_fingerprint(&self) -> Vec<&IssuerFingerprint> {
         self.config()
             .map(|c| c.issuer_fingerprint())
             .unwrap_or_default()
