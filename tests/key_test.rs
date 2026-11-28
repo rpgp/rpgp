@@ -156,108 +156,108 @@ parse_dumps!(
     (
         test_parse_dumps_0,
         0,
-        17_711,
+        17_607,
         // Hash::Other(4)
         0,
         25,
-        3257,
+        3361,
         20_993
     ),
     (
         test_parse_dumps_1,
         1,
-        17_561,
+        17_455,
         // - Hash::Other(4)
         // - Elgamal verify
         6,
         14,
-        3415,
+        3521,
         20_996
     ),
     (
         test_parse_dumps_2,
         2,
-        17_586,
+        17_482,
         // - Hash::Other(4)
         // - Hash::Other(5)
         // - Elgamal verify
         3,
         23,
-        3379,
+        3483,
         20_991
     ),
     (
         test_parse_dumps_3,
         3,
-        17_662,
+        17_560,
         // - Hash::Other(4)
         // - Elgamal verify
         5,
         13,
-        3318,
+        3420,
         20_998
     ),
     (
         test_parse_dumps_4,
         4,
-        17_604,
+        17_498,
         // - Elgamal verify - gets hidden?
         2,
         8,
-        3378,
+        3484,
         20_992
     ),
     (
         test_parse_dumps_5,
         5,
-        17_631,
+        17_531,
         // - Hash::Other(4)
         // - Elgamal verify
         7,
         22,
-        3342,
+        3442,
         21_002
     ),
     (
         test_parse_dumps_6,
         6,
-        17_696,
+        17_588,
         // - Elgamal verify
         1,
         16,
-        3284,
+        3392,
         20_997
     ),
     (
         test_parse_dumps_7,
         7,
-        17_716,
+        17_609,
         // - Elgamal verify
         3,
         17,
-        3270,
+        3377,
         21_006
     ),
     (
         test_parse_dumps_8,
         8,
-        17_718,
+        17_617,
         // - Hash::Other(5)
         // - Elgamal verify
         5,
         12,
-        3266,
+        3367,
         21_001
     ),
     (
         test_parse_dumps_9,
         9,
-        17_566,
+        17_467,
         // - Hash::Other(5)
         // - Elgamal verify
         2,
         21,
-        3420,
+        3519,
         21_009
     ),
 );
@@ -975,7 +975,7 @@ openpgp_key!(
 openpgp_key!(
     key_openpgp_samplekeys_ecc_sample_2_sec,
     "samplekeys/ecc-sample-2-sec.asc",
-    true,
+    false, // no self-signatures
     false, // unsigned subkey & userid
     "ecc"
 );
@@ -1120,7 +1120,7 @@ fn private_ecc1_verify() {
 fn private_ecc2_verify() {
     let f = read_file("./tests/openpgp/samplekeys/ecc-sample-2-sec.asc");
     let (sk, _headers) = SignedSecretKey::from_armor_single(f).expect("failed to parse key");
-    sk.verify_bindings().expect("invalid key");
+    sk.verify_bindings().expect_err("no self-signatures");
     assert_eq!(sk.secret_subkeys.len(), 0);
     assert_eq!(
         hex::encode(sk.legacy_key_id()).to_uppercase(),
