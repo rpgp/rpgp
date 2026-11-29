@@ -1,12 +1,12 @@
 use std::marker::PhantomData;
 
-use digest::{typenum::Unsigned, OutputSizeUser};
+use digest::{OutputSizeUser, typenum::Unsigned};
 use ecdsa::{
-    elliptic_curve::{generic_array::ArrayLength, CurveArithmetic},
-    hazmat::DigestPrimitive,
     PrimeCurve, SignatureSize,
+    elliptic_curve::{CurveArithmetic, generic_array::ArrayLength},
+    hazmat::DigestPrimitive,
 };
-use signature::{hazmat::PrehashSigner, Keypair};
+use signature::{Keypair, hazmat::PrehashSigner};
 
 use crate::{
     adapter::PublicKey as HPublicKey,
@@ -14,7 +14,7 @@ use crate::{
         hash::{HashAlgorithm, KnownDigest},
         public_key::PublicKeyAlgorithm,
     },
-    errors::{ensure_eq, Result},
+    errors::{Result, ensure_eq},
     packet::{PubKeyInner, PublicKey},
     types::{
         EcdsaPublicParams, Fingerprint, KeyDetails, KeyId, KeyVersion, Mpi, Password, PublicParams,

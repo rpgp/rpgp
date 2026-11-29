@@ -555,8 +555,8 @@ fn test_parse_details() {
     assert_eq!(key.details.users[1], u2);
     assert_eq!(key.details.user_attributes.len(), 1);
     let ua = &key.details.user_attributes[0];
-    match ua.attr {
-        UserAttribute::Image { ref data, .. } => {
+    match &ua.attr {
+        UserAttribute::Image { data, .. } => {
             assert_eq!(data.len(), 1156);
         }
         _ => panic!("not here"),
@@ -649,9 +649,9 @@ fn encrypted_private_key() {
 
     let pp = key.primary_key.secret_params().clone();
 
-    match pp {
+    match &pp {
         SecretParams::Plain(_) => panic!("should be encrypted"),
-        SecretParams::Encrypted(ref pp) => {
+        SecretParams::Encrypted(pp) => {
             let S2kParams::Cfb { sym_alg, s2k, iv } = pp.string_to_key_params() else {
                 panic!("unexpected s2k param: {pp:?}");
             };
@@ -1090,7 +1090,7 @@ fn private_ecc1_verify() {
     );
     sk.unlock(&"ecc".into(), |_pub_params, k| {
         match k {
-            PlainSecretParams::ECDSA(ref inner_key) => {
+            PlainSecretParams::ECDSA(inner_key) => {
                 assert!(matches!(inner_key, ECDSASecretKey::P256(_)));
             }
             _ => panic!("invalid key"),
@@ -1116,7 +1116,7 @@ fn private_ecc2_verify() {
     );
     sk.unlock(&"ecc".into(), |_pub_params, k| {
         match k {
-            PlainSecretParams::ECDSA(ref inner_key) => {
+            PlainSecretParams::ECDSA(inner_key) => {
                 assert!(matches!(inner_key, ECDSASecretKey::P384(_)));
             }
             _ => panic!("invalid key"),
@@ -1145,7 +1145,7 @@ fn private_ecc3_verify() {
     );
     sk.unlock(&"ecc".into(), |_pub_params, k| {
         match k {
-            PlainSecretParams::ECDSA(ref inner_key) => {
+            PlainSecretParams::ECDSA(inner_key) => {
                 assert!(matches!(inner_key, ECDSASecretKey::Secp256k1(_)));
             }
             _ => panic!("invalid key"),

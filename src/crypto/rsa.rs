@@ -1,25 +1,25 @@
-use digest::{const_oid::AssociatedOid, Digest};
+use digest::{Digest, const_oid::AssociatedOid};
 use md5::Md5;
 use num_bigint::ModInverse;
 use rand::{CryptoRng, Rng};
 use ripemd::Ripemd160;
 use rsa::{
+    RsaPrivateKey, RsaPublicKey,
     pkcs1v15::{Pkcs1v15Encrypt, Signature as RsaSignature, SigningKey, VerifyingKey},
     traits::{PrivateKeyParts, PublicKeyParts},
-    RsaPrivateKey, RsaPublicKey,
 };
 use sha1_checked::Sha1; // not used for hashing, just as a source of the OID
 use sha2::{Sha224, Sha256, Sha384, Sha512};
 use sha3::{Sha3_256, Sha3_512};
 use signature::{
-    hazmat::{PrehashSigner, PrehashVerifier},
     SignatureEncoding,
+    hazmat::{PrehashSigner, PrehashVerifier},
 };
 use zeroize::{ZeroizeOnDrop, Zeroizing};
 
 use crate::{
-    crypto::{hash::HashAlgorithm, Decryptor, Signer},
-    errors::{bail, format_err, unsupported_err, Error, Result},
+    crypto::{Decryptor, Signer, hash::HashAlgorithm},
+    errors::{Error, Result, bail, format_err, unsupported_err},
     ser::Serialize,
     types::{Mpi, PkeskBytes, RsaPublicParams, SignatureBytes},
 };

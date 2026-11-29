@@ -8,10 +8,10 @@ use proptest::prelude::*;
 
 use crate::{
     crypto::{hash::HashAlgorithm, public_key::PublicKeyAlgorithm},
-    errors::{bail, Result},
+    errors::{Result, bail},
     packet::{
-        signature::SignatureType, InnerSignature, PacketHeader, PacketTrait, Signature,
-        SignatureVersionSpecific,
+        InnerSignature, PacketHeader, PacketTrait, Signature, SignatureVersionSpecific,
+        signature::SignatureType,
     },
     parsing_reader::BufReadParsing,
     ser::Serialize,

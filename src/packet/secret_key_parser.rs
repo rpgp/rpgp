@@ -4,7 +4,7 @@ use log::debug;
 
 use crate::{
     crypto::public_key::PublicKeyAlgorithm,
-    errors::{ensure, unsupported_err, Result},
+    errors::{Result, ensure, unsupported_err},
     parsing_reader::BufReadParsing,
     types::{KeyVersion, PublicParams, SecretParams, Timestamp},
 };

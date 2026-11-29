@@ -11,7 +11,7 @@ use crate::{
         hash::{HashAlgorithm, KnownDigest},
         public_key::PublicKeyAlgorithm,
     },
-    errors::{bail, ensure_eq, unsupported_err, Result},
+    errors::{Result, bail, ensure_eq, unsupported_err},
     packet::{
         KeyFlags, PacketHeader, PacketTrait, Signature, SignatureConfig, SignatureType, Subpacket,
         SubpacketData,

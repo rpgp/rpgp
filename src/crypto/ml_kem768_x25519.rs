@@ -2,8 +2,8 @@ use std::cmp::PartialEq;
 
 use log::debug;
 use ml_kem::{
-    kem::{Decapsulate, DecapsulationKey, Encapsulate, EncapsulationKey},
     KemCore, MlKem768, MlKem768Params,
+    kem::{Decapsulate, DecapsulationKey, Encapsulate, EncapsulationKey},
 };
 use rand::{CryptoRng, Rng};
 use sha3::{Digest, Sha3_256};
@@ -11,8 +11,8 @@ use x25519_dalek::{PublicKey, StaticSecret};
 use zeroize::{ZeroizeOnDrop, Zeroizing};
 
 use crate::{
-    crypto::{aes_kw, public_key::PublicKeyAlgorithm, Decryptor},
-    errors::{ensure, Result},
+    crypto::{Decryptor, aes_kw, public_key::PublicKeyAlgorithm},
+    errors::{Result, ensure},
     ser::Serialize,
     types::MlKem768X25519PublicParams,
 };

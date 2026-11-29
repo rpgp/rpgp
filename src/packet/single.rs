@@ -3,7 +3,7 @@ use std::io::BufRead;
 use log::warn;
 
 use crate::{
-    errors::{format_err, Error, Result, UnsupportedSnafu},
+    errors::{Error, Result, UnsupportedSnafu, format_err},
     packet::{
         CompressedData, GnupgAeadData, LiteralData, Marker, ModDetectionCode, OnePassSignature,
         Packet, PacketHeader, Padding, PublicKey, PublicKeyEncryptedSessionKey, PublicSubkey,

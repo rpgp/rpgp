@@ -10,10 +10,10 @@ use crate::{
         hash::{HashAlgorithm, WriteHasher},
         public_key::PublicKeyAlgorithm,
     },
-    errors::{bail, ensure, unimplemented_err, unsupported_err, Result},
+    errors::{Result, bail, ensure, unimplemented_err, unsupported_err},
     packet::{
-        types::serialize_for_hashing, Signature, SignatureType, SignatureVersion, Subpacket,
-        SubpacketData, SubpacketType,
+        Signature, SignatureType, SignatureVersion, Subpacket, SubpacketData, SubpacketType,
+        types::serialize_for_hashing,
     },
     ser::Serialize,
     types::{Fingerprint, KeyDetails, KeyId, KeyVersion, Password, SigningKey, Tag, Timestamp},

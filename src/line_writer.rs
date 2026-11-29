@@ -3,8 +3,8 @@
 use std::io;
 
 use generic_array::{
-    typenum::{Sum, Unsigned, U2},
     ArrayLength, GenericArray,
+    typenum::{Sum, U2, Unsigned},
 };
 
 const CRLF: [u8; 2] = *b"\r\n";
@@ -269,7 +269,9 @@ mod tests {
 
         assert_eq!(
             &buf[..],
-            &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, b'\r', b'\n', 10, 11, b'\r', b'\n'][..]
+            &[
+                0, 1, 2, 3, 4, 5, 6, 7, 8, 9, b'\r', b'\n', 10, 11, b'\r', b'\n'
+            ][..]
         );
     }
 
@@ -289,7 +291,7 @@ mod tests {
                 {
                     let mut w = LineWriter::<_, $len>::new(&mut buf, LineBreak::Crlf);
                     for i in 0..100 {
-                        let data = (0..i).map(|_| rng.gen()).collect::<Vec<_>>();
+                        let data = (0..i).map(|_| rng.r#gen()).collect::<Vec<_>>();
                         w.write_all(&data).unwrap();
                         list.extend(&data);
                     }

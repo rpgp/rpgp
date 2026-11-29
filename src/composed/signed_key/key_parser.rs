@@ -2,7 +2,7 @@ use log::{debug, warn};
 
 use crate::{
     composed::{SignedKeyDetails, SignedPublicSubKey, SignedSecretSubKey},
-    errors::{err_opt, format_err, Error, Result},
+    errors::{Error, Result, err_opt, format_err},
     packet::{self, Packet, PacketTrait, Signature, SignatureType, UserAttribute, UserId},
     types::{KeyDetails, KeyVersion, SignedUser, SignedUserAttribute, Tag},
 };

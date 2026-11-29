@@ -6,11 +6,11 @@ use log::debug;
 use super::PacketBodyReader;
 use crate::{
     composed::{Message, MessageReader, RingResult, TheRing},
-    errors::{bail, ensure_eq, Error, Result},
+    errors::{Error, Result, bail, ensure_eq},
     packet::{
         OpsVersionSpecific, Packet, PacketTrait, Signature, SignatureType, SignatureVersionSpecific,
     },
-    util::{fill_buffer_bytes, NormalizingHasher},
+    util::{NormalizingHasher, fill_buffer_bytes},
 };
 
 const BUFFER_SIZE: usize = 8 * 1024;
@@ -53,21 +53,21 @@ impl SignaturePacket {
             Self::Ops { signature } => {
                 let mut hasher = signature.hash_algorithm().new_hasher().ok();
 
-                if let Some(ref mut hasher) = hasher {
-                    if let OpsVersionSpecific::V6 { salt, .. } = signature.version_specific() {
-                        // Salt size must match the expected length for the hash algorithm that is used
-                        //
-                        // See: https://www.rfc-editor.org/rfc/rfc9580.html#section-5.2.3-2.10.2.1.1
-                        ensure_eq!(
-                            signature.hash_algorithm().salt_len(),
-                            Some(salt.len()),
-                            "Illegal salt length {} for a V6 Signature using {:?}",
-                            salt.len(),
-                            signature.hash_algorithm(),
-                        );
+                if let Some(ref mut hasher) = hasher
+                    && let OpsVersionSpecific::V6 { salt, .. } = signature.version_specific()
+                {
+                    // Salt size must match the expected length for the hash algorithm that is used
+                    //
+                    // See: https://www.rfc-editor.org/rfc/rfc9580.html#section-5.2.3-2.10.2.1.1
+                    ensure_eq!(
+                        signature.hash_algorithm().salt_len(),
+                        Some(salt.len()),
+                        "Illegal salt length {} for a V6 Signature using {:?}",
+                        salt.len(),
+                        signature.hash_algorithm(),
+                    );
 
-                        hasher.update(salt.as_ref());
-                    }
+                    hasher.update(salt.as_ref());
                 }
                 hasher
             }

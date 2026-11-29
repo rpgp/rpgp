@@ -8,7 +8,7 @@ use zeroize::Zeroizing;
 use crate::{
     composed::RawSessionKey,
     crypto::{aead::AeadAlgorithm, hash::HashAlgorithm, sym::SymmetricKeyAlgorithm},
-    errors::{bail, ensure, unimplemented_err, Result},
+    errors::{Result, bail, ensure, unimplemented_err},
     parsing_reader::BufReadParsing,
     ser::Serialize,
     types::KeyVersion,
@@ -584,8 +584,8 @@ impl Serialize for StringToKey {
 mod tests {
     use proptest::prelude::*;
     use rand::{
-        distributions::{Alphanumeric, DistString},
         SeedableRng,
+        distributions::{Alphanumeric, DistString},
     };
     use rand_chacha::ChaCha8Rng;
 

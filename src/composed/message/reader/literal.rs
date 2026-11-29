@@ -76,16 +76,16 @@ impl<R: BufRead> LiteralDataReader<R> {
 
     pub fn packet_header(&self) -> io::Result<PacketHeader> {
         match self {
-            Self::Body { ref source, .. } => Ok(source.packet_header()),
-            Self::Done { ref source, .. } => Ok(source.packet_header()),
+            Self::Body { source, .. } => Ok(source.packet_header()),
+            Self::Done { source, .. } => Ok(source.packet_header()),
             Self::Error => Err(io::Error::other("LiteralDataReader errored")),
         }
     }
 
     pub fn data_header(&self) -> io::Result<&LiteralDataHeader> {
         match self {
-            Self::Body { ref header, .. } => Ok(header),
-            Self::Done { ref header, .. } => Ok(header),
+            Self::Body { header, .. } => Ok(header),
+            Self::Done { header, .. } => Ok(header),
             Self::Error => Err(io::Error::other("LiteralDataReader errored")),
         }
     }

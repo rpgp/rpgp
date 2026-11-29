@@ -4,7 +4,7 @@ use super::PacketBodyReader;
 use crate::{
     composed::{DebugBufRead, PlainSessionKey},
     crypto::sym::SymmetricKeyAlgorithm,
-    errors::{bail, ensure, ensure_eq, unsupported_err, Result},
+    errors::{Result, bail, ensure, ensure_eq, unsupported_err},
     packet::{
         GnupgAeadDataConfig, PacketHeader, ProtectedDataConfig, StreamDecryptor,
         SymEncryptedProtectedDataConfig,
@@ -265,7 +265,7 @@ impl<R: DebugBufRead> SymEncryptedProtectedDataReader<R> {
                 }
                 Source::Done(_) => (false, true),
                 Source::Error => {
-                    return Err(io::Error::other("SymEncryptedProtectedDataReader errored"))
+                    return Err(io::Error::other("SymEncryptedProtectedDataReader errored"));
                 }
             };
 

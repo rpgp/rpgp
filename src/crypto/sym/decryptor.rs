@@ -3,14 +3,17 @@
 //! See <https://www.rfc-editor.org/rfc/rfc9580#name-version-1-symmetrically-enc>
 //! and <https://www.rfc-editor.org/rfc/rfc9580#name-symmetrically-encrypted-dat>
 
-use std::io::{self, BufRead, Read};
+use std::{
+    borrow::BorrowMut,
+    io::{self, BufRead, Read},
+};
 
 use aes::{Aes128, Aes192, Aes256};
 use blowfish::Blowfish;
 use bytes::{Buf, BytesMut};
 use camellia::{Camellia128, Camellia192, Camellia256};
 use cast5::Cast5;
-use cfb_mode::{cipher::KeyIvInit, BufDecryptor};
+use cfb_mode::{BufDecryptor, cipher::KeyIvInit};
 use cipher::{BlockCipher, BlockDecrypt, BlockEncryptMut, BlockSizeUser};
 use des::TdesEde3;
 use idea::Idea;
@@ -22,7 +25,7 @@ use zeroize::Zeroizing;
 
 use crate::{
     crypto::sym::SymmetricKeyAlgorithm,
-    errors::{bail, Error, Result},
+    errors::{Error, Result, bail},
     parsing_reader::BufReadParsing,
     types::Seipdv1ReadMode,
     util::{fill_buffer, fill_buffer_bytes},
@@ -434,8 +437,8 @@ where
                     ));
                 }
 
-                match protected {
-                    MaybeProtected::Unprotected { ref key } => {
+                match protected.borrow_mut() {
+                    MaybeProtected::Unprotected { key } => {
                         // legacy resyncing
                         let encrypted_prefix = prefix
                             .get(2..)
@@ -445,8 +448,8 @@ where
                         decryptor = BufDecryptor::<M>::new_from_slices(key, &encrypted_prefix)
                             .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
                     }
-                    MaybeProtected::ProtectedStreaming { ref mut hasher, .. }
-                    | MaybeProtected::ProtectedCheckFirst { ref mut hasher, .. } => {
+                    MaybeProtected::ProtectedStreaming { hasher, .. }
+                    | MaybeProtected::ProtectedCheckFirst { hasher, .. } => {
                         decryptor.decrypt(&mut prefix);
                         hasher.update(&prefix);
                     }
@@ -537,8 +540,8 @@ where
         decryptor.decrypt(new_data);
 
         match protected {
-            MaybeProtected::ProtectedCheckFirst { ref mut hasher, .. }
-            | MaybeProtected::ProtectedStreaming { ref mut hasher, .. } => {
+            MaybeProtected::ProtectedCheckFirst { hasher, .. }
+            | MaybeProtected::ProtectedStreaming { hasher, .. } => {
                 // For any valid input, the buffer must contain at least MDC_LEN bytes here
                 if buffer.remaining() < MDC_LEN {
                     return Err(io::Error::other(Error::MdcError));

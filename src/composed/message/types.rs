@@ -8,9 +8,9 @@ use super::reader::{
 };
 use crate::{
     armor,
-    composed::{message::decrypt::*, signed_key::SignedSecretKey, FullSignaturePacket},
+    composed::{FullSignaturePacket, message::decrypt::*, signed_key::SignedSecretKey},
     crypto::sym::SymmetricKeyAlgorithm,
-    errors::{bail, ensure, ensure_eq, format_err, Error, Result},
+    errors::{Error, Result, bail, ensure, ensure_eq, format_err},
     packet::{
         InnerSignature, LiteralDataHeader, Packet, PacketHeader, PacketTrait, ProtectedDataConfig,
         PublicKeyEncryptedSessionKey, Signature, SignatureType, SymKeyEncryptedSessionKey,
@@ -1302,7 +1302,10 @@ impl TheRing<'_> {
                         if !self.decrypt_options.draft_forwarding
                             && subkey.key.public_key().is_forwardee_key()
                         {
-                            debug!("draft_forwarding unset in DecryptionOptions, not trying forwardee key: {:?}",  subkey.key.public_key().fingerprint());
+                            debug!(
+                                "draft_forwarding unset in DecryptionOptions, not trying forwardee key: {:?}",
+                                subkey.key.public_key().fingerprint()
+                            );
 
                             *key_result = InnerRingResult::Invalid;
                             continue; // go to next subkey

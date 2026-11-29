@@ -1,7 +1,7 @@
 use std::io::{self, BufRead};
 
 use crate::{
-    errors::{ensure, Result},
+    errors::{Result, ensure},
     ser::Serialize,
     types::Mpi,
 };

@@ -9,7 +9,7 @@ use crate::{
         aead::AeadAlgorithm, hash::HashAlgorithm, public_key::PublicKeyAlgorithm,
         sym::SymmetricKeyAlgorithm,
     },
-    errors::{bail, ensure, ensure_eq, format_err, unsupported_err, Result},
+    errors::{Result, bail, ensure, ensure_eq, format_err, unsupported_err},
     packet::{
         Notation, PacketHeader, RevocationCode, Subpacket, SubpacketData, SubpacketLength,
         SubpacketType,

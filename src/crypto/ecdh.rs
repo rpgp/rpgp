@@ -7,12 +7,12 @@ use zeroize::{ZeroizeOnDrop, Zeroizing};
 use super::hash::HashAlgorithm;
 use crate::{
     crypto::{
-        aes_kw, ecc_curve::ECCCurve, public_key::PublicKeyAlgorithm, sym::SymmetricKeyAlgorithm,
-        Decryptor,
+        Decryptor, aes_kw, ecc_curve::ECCCurve, public_key::PublicKeyAlgorithm,
+        sym::SymmetricKeyAlgorithm,
     },
-    errors::{bail, ensure, ensure_eq, unsupported_err, Error, Result},
+    errors::{Error, Result, bail, ensure, ensure_eq, unsupported_err},
     ser::Serialize,
-    types::{ecdh::EcdhKdfType, pad_key, EcdhPublicParams, Mpi, PkeskBytes},
+    types::{EcdhPublicParams, Mpi, PkeskBytes, ecdh::EcdhKdfType, pad_key},
 };
 
 /// 20 octets representing "Anonymous Sender    ".
@@ -131,17 +131,17 @@ impl TryFrom<&SecretKey> for EcdhPublicParams {
                 alg_sym,
                 ecdh_kdf_type: EcdhKdfType::Native,
             }),
-            SecretKey::P256 { ref secret } => Ok(Self::P256 {
+            SecretKey::P256 { secret } => Ok(Self::P256 {
                 p: secret.public_key(),
                 hash,
                 alg_sym,
             }),
-            SecretKey::P384 { ref secret } => Ok(Self::P384 {
+            SecretKey::P384 { secret } => Ok(Self::P384 {
                 p: secret.public_key(),
                 hash,
                 alg_sym,
             }),
-            SecretKey::P521 { ref secret } => Ok(Self::P521 {
+            SecretKey::P521 { secret } => Ok(Self::P521 {
                 p: secret.public_key(),
                 hash,
                 alg_sym,
@@ -858,7 +858,7 @@ mod tests {
             //
             // As a first step (that should always work), we decrypt just the PKESK itself.
 
-            let Message::Encrypted { ref esk, .. } = &message else {
+            let Message::Encrypted { esk, .. } = &message else {
                 panic!("expect encrypted message")
             };
 
@@ -877,7 +877,7 @@ mod tests {
                 .expect("failed to decrypt session key")
                 .expect("failed to unlock the key");
 
-            let PlainSessionKey::V3_4 { ref key, .. } = &psk else {
+            let PlainSessionKey::V3_4 { key, .. } = &psk else {
                 panic!("expect v3/4 session key")
             };
 

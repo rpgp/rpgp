@@ -6,7 +6,7 @@ use crate::{
         PublicOrSecret, SignedPublicKey, SignedPublicKeyParser, SignedSecretKey,
         SignedSecretKeyParser,
     },
-    errors::{bail, format_err, unimplemented_err, Result},
+    errors::{Result, bail, format_err, unimplemented_err},
     packet::{Packet, PacketParser, PacketTrait},
     types::Tag,
 };
@@ -80,7 +80,7 @@ impl PublicOrSecret {
             // Standard PGP types
             BlockType::PublicKey | BlockType::PrivateKey | BlockType::File => {
                 let headers = dearmor.headers.clone(); // FIXME: avoid clone
-                                                       // TODO: check that the result is what it actually said.
+                // TODO: check that the result is what it actually said.
                 Ok((Self::from_bytes_many(BufReader::new(dearmor))?, headers))
             }
             BlockType::Message

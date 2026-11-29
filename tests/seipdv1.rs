@@ -73,13 +73,13 @@ pub fn mdc_test_fast() {
     // Decryption may succeed (garbage parses as valid structure), but reading
     // to the end must fail with MDC error
     let encrypted = Message::from_bytes(&*encrypted_data).expect("ok");
-    if let Ok(mut decrypted) = encrypted.decrypt_with_session_key(sk) {
-        if let Ok(data) = decrypted.as_data_vec() {
-            panic!(
-                "MDC check bypassed! Decrypted {} bytes with wrong key",
-                data.len()
-            );
-        }
+    if let Ok(mut decrypted) = encrypted.decrypt_with_session_key(sk)
+        && let Ok(data) = decrypted.as_data_vec()
+    {
+        panic!(
+            "MDC check bypassed! Decrypted {} bytes with wrong key",
+            data.len()
+        );
     };
 }
 
@@ -106,13 +106,13 @@ pub fn mdc_test_fast_2() {
     // Decryption may succeed (garbage parses as valid structure), but reading
     // to the end must fail with MDC error
     let encrypted = Message::from_bytes(&*encrypted_data).expect("ok");
-    if let Ok(mut decrypted) = encrypted.decrypt_with_session_key(sk) {
-        if let Ok(data) = decrypted.as_data_vec() {
-            panic!(
-                "MDC check bypassed! Decrypted {} bytes with wrong key",
-                data.len()
-            );
-        }
+    if let Ok(mut decrypted) = encrypted.decrypt_with_session_key(sk)
+        && let Ok(data) = decrypted.as_data_vec()
+    {
+        panic!(
+            "MDC check bypassed! Decrypted {} bytes with wrong key",
+            data.len()
+        );
     };
 }
 
@@ -180,10 +180,10 @@ fn run_mdc_test(mode: Seipdv1ReadMode) {
                     ..Default::default()
                 };
 
-                if let Ok((mut decrypted, _)) = encrypted.decrypt_the_ring(ring, true) {
-                    if let Ok(data) = decrypted.as_data_vec() {
-                        return Some((i, data.len(), raw));
-                    }
+                if let Ok((mut decrypted, _)) = encrypted.decrypt_the_ring(ring, true)
+                    && let Ok(data) = decrypted.as_data_vec()
+                {
+                    return Some((i, data.len(), raw));
                 }
                 None
             },
@@ -222,7 +222,7 @@ pub fn seipdv1_test_error_uniformity() {
     for _ in 0..10_000 {
         let encrypted = Message::from_bytes(&*encrypted_data).expect("ok");
 
-        let Message::Encrypted { ref edata, .. } = &encrypted else {
+        let Message::Encrypted { edata, .. } = &encrypted else {
             panic!("expected encrypted data");
         };
 

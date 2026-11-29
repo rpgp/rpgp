@@ -6,9 +6,9 @@ use snafu::Snafu;
 
 use crate::{
     composed::{
+        ArmorOptions,
         key::KeyDetails,
         signed_key::{SignedPublicKey, SignedSecretKey},
-        ArmorOptions,
     },
     errors::Result,
     packet,

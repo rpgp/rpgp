@@ -5,7 +5,7 @@ use byteorder::{BigEndian, WriteBytesExt};
 use log::debug;
 
 use crate::{
-    errors::{bail, ensure, format_err, Result},
+    errors::{Result, bail, ensure, format_err},
     parsing_reader::BufReadParsing,
     ser::Serialize,
     types::{PacketHeaderVersion, PacketLength, Tag},
@@ -136,7 +136,7 @@ impl PacketHeader {
     /// Returns the packet length as &mut.
     pub(crate) fn packet_length_mut(&mut self) -> &mut PacketLength {
         match self {
-            Self::Old { ref mut length, .. } | Self::New { ref mut length, .. } => length,
+            Self::Old { length, .. } | Self::New { length, .. } => length,
         }
     }
 

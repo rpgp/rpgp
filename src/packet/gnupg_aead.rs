@@ -8,7 +8,7 @@ use crate::{
         aead::{AeadAlgorithm, ChunkSize},
         sym::SymmetricKeyAlgorithm,
     },
-    errors::{bail, ensure_eq, InvalidInputSnafu, Result},
+    errors::{InvalidInputSnafu, Result, bail, ensure_eq},
     packet::{PacketHeader, PacketTrait},
     parsing_reader::BufReadParsing,
     ser::Serialize,

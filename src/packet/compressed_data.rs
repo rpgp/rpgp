@@ -8,7 +8,7 @@ use flate2::bufread::{DeflateDecoder, ZlibDecoder};
 use log::debug;
 
 use crate::{
-    errors::{ensure, unsupported_err, Result},
+    errors::{Result, ensure, unsupported_err},
     packet::{PacketHeader, PacketTrait},
     parsing_reader::BufReadParsing,
     ser::Serialize,
@@ -97,21 +97,21 @@ impl<R: BufRead> Decompressor<R> {
 impl<R: BufRead> BufRead for Decompressor<R> {
     fn fill_buf(&mut self) -> io::Result<&[u8]> {
         match self {
-            Decompressor::Uncompressed(ref mut c) => c.fill_buf(),
-            Decompressor::Zip(ref mut c) => c.fill_buf(),
-            Decompressor::Zlib(ref mut c) => c.fill_buf(),
+            Decompressor::Uncompressed(c) => c.fill_buf(),
+            Decompressor::Zip(c) => c.fill_buf(),
+            Decompressor::Zlib(c) => c.fill_buf(),
             #[cfg(feature = "bzip2")]
-            Decompressor::Bzip2(ref mut c) => c.fill_buf(),
+            Decompressor::Bzip2(c) => c.fill_buf(),
         }
     }
 
     fn consume(&mut self, amt: usize) {
         match self {
-            Decompressor::Uncompressed(ref mut c) => c.consume(amt),
-            Decompressor::Zip(ref mut c) => c.consume(amt),
-            Decompressor::Zlib(ref mut c) => c.consume(amt),
+            Decompressor::Uncompressed(c) => c.consume(amt),
+            Decompressor::Zip(c) => c.consume(amt),
+            Decompressor::Zlib(c) => c.consume(amt),
             #[cfg(feature = "bzip2")]
-            Decompressor::Bzip2(ref mut c) => c.consume(amt),
+            Decompressor::Bzip2(c) => c.consume(amt),
         }
     }
 }
@@ -119,11 +119,11 @@ impl<R: BufRead> BufRead for Decompressor<R> {
 impl<R: BufRead> Read for Decompressor<R> {
     fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
         match self {
-            Decompressor::Uncompressed(ref mut c) => c.read(into),
-            Decompressor::Zip(ref mut c) => c.read(into),
-            Decompressor::Zlib(ref mut c) => c.read(into),
+            Decompressor::Uncompressed(c) => c.read(into),
+            Decompressor::Zip(c) => c.read(into),
+            Decompressor::Zlib(c) => c.read(into),
             #[cfg(feature = "bzip2")]
-            Decompressor::Bzip2(ref mut c) => c.read(into),
+            Decompressor::Bzip2(c) => c.read(into),
         }
     }
 }
@@ -261,12 +261,12 @@ impl<R: io::Read> CompressedDataGenerator<R> {
 
         match source_len {
             Some(source_len) => {
-                let gen = CompressedDataFixedGenerator::new(source, source_len)?;
-                Ok(Self::Fixed(gen))
+                let generator = CompressedDataFixedGenerator::new(source, source_len)?;
+                Ok(Self::Fixed(generator))
             }
             None => {
-                let gen = CompressedDataPartialGenerator::new(source, chunk_size)?;
-                Ok(Self::Partial(gen))
+                let generator = CompressedDataPartialGenerator::new(source, chunk_size)?;
+                Ok(Self::Partial(generator))
             }
         }
     }
@@ -275,8 +275,8 @@ impl<R: io::Read> CompressedDataGenerator<R> {
 impl<R: io::Read> io::Read for CompressedDataGenerator<R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         match self {
-            Self::Fixed(ref mut fixed) => fixed.read(buf),
-            Self::Partial(ref mut partial) => partial.read(buf),
+            Self::Fixed(fixed) => fixed.read(buf),
+            Self::Partial(partial) => partial.read(buf),
         }
     }
 }

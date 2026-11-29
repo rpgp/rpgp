@@ -3,7 +3,7 @@ use std::io;
 use bytes::{Buf, BytesMut};
 use zeroize::Zeroizing;
 
-use super::{aead_setup_rfc9580, ChunkSize, InvalidSessionKeySnafu};
+use super::{ChunkSize, InvalidSessionKeySnafu, aead_setup_rfc9580};
 use crate::{
     crypto::{
         aead::{AeadAlgorithm, Error},

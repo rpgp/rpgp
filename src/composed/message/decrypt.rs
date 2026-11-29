@@ -3,7 +3,7 @@ use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::{
     crypto::sym::SymmetricKeyAlgorithm,
-    errors::{ensure, unsupported_err, Result},
+    errors::{Result, ensure, unsupported_err},
     packet::SymKeyEncryptedSessionKey,
     types::{Password, SkeskVersion},
 };

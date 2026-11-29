@@ -4,13 +4,13 @@ use std::{
 };
 
 use super::{
-    reader::{CompressedDataReader, LiteralDataReader, SignatureManyReader},
     DebugBufRead, MessageReader, PacketBodyReader,
+    reader::{CompressedDataReader, LiteralDataReader, SignatureManyReader},
 };
 use crate::{
     armor::{BlockType, DearmorOptions},
-    composed::{message::Message, shared::is_binary, Edata, Esk, SignaturePacket},
-    errors::{bail, format_err, unimplemented_err, Result},
+    composed::{Edata, Esk, SignaturePacket, message::Message, shared::is_binary},
+    errors::{Result, bail, format_err, unimplemented_err},
     packet::{ProtectedDataConfig, SymEncryptedProtectedDataConfig},
     parsing_reader::BufReadParsing,
     types::{PkeskVersion, SkeskVersion, Tag},

@@ -2,8 +2,8 @@ use rand::{CryptoRng, Rng};
 use zeroize::ZeroizeOnDrop;
 
 use crate::{
-    crypto::{hash::HashAlgorithm, Signer},
-    errors::{bail, ensure, ensure_eq, format_err, Result},
+    crypto::{Signer, hash::HashAlgorithm},
+    errors::{Result, bail, ensure, ensure_eq, format_err},
     ser::Serialize,
     types::{Ed448PublicParams, SignatureBytes},
 };

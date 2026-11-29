@@ -6,11 +6,11 @@ use log::warn;
 use crate::{
     armor,
     composed::{
-        signed_key::{SignedKeyDetails, SignedPublicSubKey},
         ArmorOptions, SignedPublicKey,
+        signed_key::{SignedKeyDetails, SignedPublicSubKey},
     },
     crypto::hash::KnownDigest,
-    errors::{ensure, Result},
+    errors::{Result, ensure},
     packet::{self, Packet, PacketTrait, SignatureType},
     ser::Serialize,
     types::{Imprint, Tag, VerifyingKey},
@@ -326,7 +326,7 @@ mod tests {
 
     use super::*;
     use crate::{
-        composed::{shared::Deserializable, Message, MessageBuilder},
+        composed::{Message, MessageBuilder, shared::Deserializable},
         crypto::hash::HashAlgorithm,
         types::{KeyVersion, Password, S2kParams},
     };

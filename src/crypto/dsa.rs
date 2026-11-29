@@ -6,8 +6,8 @@ use signature::hazmat::PrehashVerifier;
 use zeroize::Zeroize;
 
 use crate::{
-    crypto::{hash::HashAlgorithm, Signer},
-    errors::{unimplemented_err, Result},
+    crypto::{Signer, hash::HashAlgorithm},
+    errors::{Result, unimplemented_err},
     ser::Serialize,
     types::{DsaPublicParams, Mpi, SignatureBytes},
 };
