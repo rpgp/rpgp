@@ -3,7 +3,9 @@ use std::{io::BufRead, str};
 use log::{debug, warn};
 use smallvec::SmallVec;
 
-use super::{KeyFlags, RevocationReason, Signature, SignatureType, SignatureVersion};
+use super::{
+    KeyFlags, PreferredAeadAlgorithms, RevocationReason, Signature, SignatureType, SignatureVersion,
+};
 use crate::{
     crypto::{
         aead::AeadAlgorithm, hash::HashAlgorithm, public_key::PublicKeyAlgorithm,
@@ -461,15 +463,11 @@ fn pref_sym_alg<B: BufRead>(mut i: B) -> Result<SubpacketData> {
 /// Parse a Preferred AEAD Ciphersuites subpacket (for SEIPD v2)
 ///
 /// Ref: https://www.rfc-editor.org/rfc/rfc9580.html#name-preferred-aead-ciphersuites
-fn pref_aead_alg<B: BufRead>(mut i: B) -> Result<SubpacketData> {
-    let mut list = SmallVec::<[(SymmetricKeyAlgorithm, AeadAlgorithm); 4]>::new();
-    while i.has_remaining()? {
-        let alg = i.read_u8().map(SymmetricKeyAlgorithm::from)?;
-        let aead = i.read_u8().map(AeadAlgorithm::from)?;
-        list.push((alg, aead));
-    }
-
-    Ok(SubpacketData::PreferredAeadAlgorithms(list))
+fn pref_aead_alg<B: BufRead>(i: B) -> Result<SubpacketData> {
+    let preferred_aead_algorithms = PreferredAeadAlgorithms::try_from_reader(i)?;
+    Ok(SubpacketData::PreferredAeadAlgorithms(
+        preferred_aead_algorithms,
+    ))
 }
 
 /// Parse a Preferred Hash Algorithms subpacket

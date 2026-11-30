@@ -12,7 +12,10 @@ use crate::{
         sym::SymmetricKeyAlgorithm,
     },
     errors::Result,
-    packet::{Features, IssuerFingerprint, KeyFlags, Notation, RevocationReason, Signature},
+    packet::{
+        Features, IssuerFingerprint, KeyFlags, Notation, PreferredAeadAlgorithms, RevocationReason,
+        Signature,
+    },
     parsing_reader::BufReadParsing,
     ser::Serialize,
     types::{
@@ -387,15 +390,7 @@ any::<[u8; 32]>().prop_map(Fingerprint::V6),
         )]
         Fingerprint,
     ),
-    PreferredAeadAlgorithms(
-        #[cfg_attr(
-            test,
-            proptest(
-                strategy = "prop::collection::vec(any::<(SymmetricKeyAlgorithm, AeadAlgorithm)>(), 0..=4).prop_map(SmallVec::from_vec)"
-            )
-        )]
-        SmallVec<[(SymmetricKeyAlgorithm, AeadAlgorithm); 4]>,
-    ),
+    PreferredAeadAlgorithms(PreferredAeadAlgorithms),
     #[cfg_attr(test, proptest(skip))]
     Experimental(u8, #[debug("{}", hex::encode(_1))] Bytes),
     #[cfg_attr(test, proptest(skip))]

@@ -12,12 +12,11 @@ use crate::crypto::{
 use crate::{
     composed::{KeyDetails, SignedSecretKey},
     crypto::{
-        aead::AeadAlgorithm, dsa, ecc_curve::ECCCurve, ecdh, ecdsa, ed448, ed25519, eddsa_legacy,
-        hash::HashAlgorithm, public_key::PublicKeyAlgorithm, rsa, sym::SymmetricKeyAlgorithm, x448,
-        x25519,
+        dsa, ecc_curve::ECCCurve, ecdh, ecdsa, ed448, ed25519, eddsa_legacy, hash::HashAlgorithm,
+        public_key::PublicKeyAlgorithm, rsa, sym::SymmetricKeyAlgorithm, x448, x25519,
     },
     errors::Result,
-    packet::{self, KeyFlags, PubKeyInner, UserAttribute, UserId},
+    packet::{self, KeyFlags, PreferredAeadAlgorithms, PubKeyInner, UserAttribute, UserId},
     types::{
         self, CompressionAlgorithm, Password, PlainSecretParams, PublicParams, S2kParams, Timestamp,
     },
@@ -87,7 +86,7 @@ pub struct SecretKeyParams {
     preferred_compression_algorithms: SmallVec<[CompressionAlgorithm; 8]>,
     /// List of AEAD algorithms that indicate which algorithms the key holder prefers to use.
     #[builder(default)]
-    preferred_aead_algorithms: SmallVec<[(SymmetricKeyAlgorithm, AeadAlgorithm); 4]>,
+    preferred_aead_algorithms: PreferredAeadAlgorithms,
 
     // -- Password-locking of the primary
     #[builder(default)]

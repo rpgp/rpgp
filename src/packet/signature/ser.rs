@@ -236,12 +236,7 @@ impl Serialize for SubpacketData {
                 }
             }
             SubpacketData::PreferredAeadAlgorithms(algs) => {
-                writer.write_all(
-                    &algs
-                        .iter()
-                        .flat_map(|&(sym_alg, aead)| [sym_alg.into(), aead.into()])
-                        .collect::<Vec<_>>(),
-                )?;
+                algs.to_writer(writer)?;
             }
             SubpacketData::Experimental(_, body) => {
                 writer.write_all(body)?;
@@ -292,7 +287,7 @@ impl Serialize for SubpacketData {
             SubpacketData::IssuerFingerprint(fp) => 1 + fp.len(),
             SubpacketData::PreferredEncryptionModes(algs) => algs.len(),
             SubpacketData::IntendedRecipientFingerprint(fp) => 1 + fp.len(),
-            SubpacketData::PreferredAeadAlgorithms(algs) => algs.len() * 2,
+            SubpacketData::PreferredAeadAlgorithms(algs) => algs.write_len(),
             SubpacketData::Experimental(_, body) => body.len(),
             SubpacketData::Other(_, body) => body.len(),
             SubpacketData::SignatureTarget(_, _, hash) => 2 + hash.len(),
