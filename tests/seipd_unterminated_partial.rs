@@ -13,8 +13,7 @@ use pgp::{
     },
     types::Seipdv1ReadMode,
 };
-use rand::SeedableRng;
-use rand_chacha::ChaCha8Rng;
+use rand::{rngs::ChaCha8Rng, SeedableRng};
 
 /// Body of the single SEIPD packet the builder emits (no ESK packets).
 fn seipd_body(msg: &[u8]) -> &[u8] {

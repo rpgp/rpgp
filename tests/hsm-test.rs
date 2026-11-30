@@ -15,8 +15,7 @@ use pgp::{
         Password, PkeskBytes, PublicParams, SignatureBytes, SigningKey, Timestamp, VerifyingKey,
     },
 };
-use rand::SeedableRng;
-use rand_chacha::ChaCha8Rng;
+use rand::{rngs::ChaCha8Rng, SeedableRng};
 
 #[derive(Debug, Clone)]
 pub struct FakeHsm {
@@ -573,7 +572,7 @@ fn ecdsa_signed_public_key() {
     );
 
     let signed_public_key = SignedPublicKey::bind_with_signing_key(
-        rand::thread_rng(),
+        &mut rand::rng(),
         &signer,
         signer.public_key().clone(),
         details,
@@ -656,7 +655,7 @@ fn ecdsa_signed_public_key_with_signing_subkey() {
     };
 
     let signed_public_key = SignedPublicKey::bind_with_signing_key(
-        rand::thread_rng(),
+        &mut rand::rng(),
         &signer,
         signer.public_key().clone(),
         details,

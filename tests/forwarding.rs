@@ -21,8 +21,7 @@ use pgp::{
         Timestamp,
     },
 };
-use rand::SeedableRng;
-use rand_chacha::ChaCha8Rng;
+use rand::{rngs::ChaCha8Rng, SeedableRng};
 
 const RECIPIENT_KEY: &str = "-----BEGIN PGP PRIVATE KEY BLOCK-----
 

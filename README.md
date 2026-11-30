@@ -19,9 +19,9 @@
       alt="docs.rs docs" />
   </a>
   <!-- msrv -->
-  <a href="https://img.shields.io/badge/rustc-1.88+-blue.svg?style=flat-square">
-    <img src="https://img.shields.io/badge/rustc-1.88+-blue.svg?style=flat-square"
-      alt="MSRV 1.88" />
+  <a href="https://img.shields.io/badge/rustc-1.89+-blue.svg?style=flat-square">
+    <img src="https://img.shields.io/badge/rustc-1.89+-blue.svg?style=flat-square"
+      alt="MSRV 1.89" />
   </a>
 </div>
 
@@ -102,7 +102,7 @@ fn main() -> pgp::errors::Result<()> {
    // Create a signature over DATA with the private key
    let (private_key, _headers) = SignedSecretKey::from_armor_file("key.sec.asc")?;
    let sig = DetachedSignature::sign_binary_data(
-      rand::thread_rng(),
+      &mut rand::rng(),
       &private_key.primary_key, // Sign with the primary (NOTE: This is not always the right key!)
       &Password::empty(),
       HashAlgorithm::Sha256,
@@ -192,7 +192,7 @@ See ["Overview of OpenPGP formats and mechanisms"](docs/openpgp.md) for more det
 
 ## Minimum Supported Rust Version (MSRV)
 
-All crates in this repository support Rust 1.88 or higher. In future minimally supported
+All crates in this repository support Rust 1.89 or higher. In future minimally supported
 version of Rust can be changed, but it will be done with a minor version bump.
 
 ## Funding

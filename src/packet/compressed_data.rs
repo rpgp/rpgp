@@ -451,8 +451,7 @@ impl<R: io::Read> io::Read for CompressedDataPartialGenerator<R> {
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
-    use rand::{Rng, SeedableRng};
-    use rand_chacha::ChaCha8Rng;
+    use rand::{rngs::ChaCha8Rng, RngExt, SeedableRng};
 
     use super::*;
     use crate::packet::Packet;

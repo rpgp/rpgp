@@ -21,8 +21,7 @@ use pgp::{
     ser::Serialize,
     types::{KeyDetails, KeyId, Password},
 };
-use rand::SeedableRng;
-use rand_chacha::ChaCha8Rng;
+use rand::{rngs::ChaCha8Rng, SeedableRng};
 
 #[derive(Serialize, Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]

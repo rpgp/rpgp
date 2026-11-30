@@ -7,8 +7,7 @@ use pgp::{
     ser::Serialize,
     types::{CompressionAlgorithm, KeyVersion, Password},
 };
-use rand::SeedableRng;
-use rand_chacha::ChaCha8Rng;
+use rand::{rngs::ChaCha8Rng, SeedableRng};
 
 #[test]
 /// Create a TSK with a deeply nested embedded subpacket structure,

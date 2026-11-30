@@ -1,6 +1,6 @@
 /// Check that we can use an RSA 8k key for encrypt/decrypt and sign/verify
 #[test]
-fn test_rsa_8192() {
+fn test_large_rsa() {
     use pgp::{
         composed::{
             Deserializable, DetachedSignature, Message, MessageBuilder, SignedPublicKey,
@@ -9,8 +9,7 @@ fn test_rsa_8192() {
         crypto::{hash::HashAlgorithm, sym::SymmetricKeyAlgorithm},
         types::Password,
     };
-    use rand::SeedableRng;
-    use rand_chacha::ChaCha8Rng;
+    use rand::{rngs::ChaCha8Rng, SeedableRng};
 
     let mut rng = ChaCha8Rng::seed_from_u64(0);
 

@@ -6,8 +6,7 @@ use pgp::{
     ser::Serialize,
     types::{KeyDetails, PacketHeaderVersion, Password, Tag, Timestamp},
 };
-use rand::SeedableRng;
-use rand_chacha::ChaCha8Rng;
+use rand::{rngs::ChaCha8Rng, SeedableRng};
 
 #[test]
 fn sig_odd() {
