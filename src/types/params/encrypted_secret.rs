@@ -2,11 +2,10 @@ use std::{io, io::Write};
 
 use byteorder::WriteBytesExt;
 use bytes::{Buf, Bytes, BytesMut};
-use digest::Digest;
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::{
-    crypto::checksum,
+    crypto::{checksum, hash::HashAlgorithm},
     errors::{InvalidInputSnafu, Result, bail, ensure, unsupported_err},
     ser::Serialize,
     types::*,
@@ -125,11 +124,15 @@ impl EncryptedSecretParams {
         match &self.s2k_params {
             S2kParams::Unprotected => unreachable!(),
             S2kParams::LegacyCfb { sym_alg, iv } => {
-                let key = md5::Md5::digest(pw.read());
+                let s2k = StringToKey::Simple {
+                    hash_alg: HashAlgorithm::Md5,
+                };
+
+                let key = s2k.derive_key(&pw.read(), sym_alg.key_size())?;
 
                 // Decryption
                 let mut plaintext: Zeroizing<Vec<u8>> = self.data.to_vec().into();
-                sym_alg.decrypt_with_iv_regular(&key, iv, &mut plaintext)?;
+                sym_alg.decrypt_with_iv_regular(key.as_ref(), iv, &mut plaintext)?;
 
                 // Checksum
                 if plaintext.len() < 2 {
