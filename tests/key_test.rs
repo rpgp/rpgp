@@ -1908,3 +1908,41 @@ fn test_non_canonical_mpi_in_backsig() -> TestResult {
 
     Ok(())
 }
+
+#[test]
+fn test_unlock_legacycfb_aes256() -> TestResult {
+    let (key, _) = SignedSecretKey::from_armor_file("tests/s2k/legacy_cfb_aes256.asc")?;
+
+    let res = key
+        .primary_key
+        .unlock(&Password::from("wrong"), |_, _| Ok(()));
+
+    assert!(res.is_err());
+
+    let res = key
+        .primary_key
+        .unlock(&Password::from("password"), |_, _| Ok(()))?;
+
+    assert!(res.is_ok());
+
+    Ok(())
+}
+
+#[test]
+fn test_unlock_malleablecfb() -> TestResult {
+    let (key, _) = SignedSecretKey::from_armor_file("tests/s2k/malleable_cfb.asc")?;
+
+    let res = key
+        .primary_key
+        .unlock(&Password::from("wrong"), |_, _| Ok(()));
+
+    assert!(res.is_err());
+
+    let res = key
+        .primary_key
+        .unlock(&Password::from("password"), |_, _| Ok(()))?;
+
+    assert!(res.is_ok());
+
+    Ok(())
+}
