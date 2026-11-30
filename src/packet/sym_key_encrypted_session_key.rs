@@ -13,8 +13,8 @@ use crate::{
     composed::{PlainSessionKey, RawSessionKey},
     crypto::{aead::AeadAlgorithm, sym::SymmetricKeyAlgorithm},
     errors::{
-        bail, ensure, ensure_eq, format_err, unimplemented_err, unsupported_err, InvalidInputSnafu,
-        Result,
+        InvalidInputSnafu, Result, bail, ensure, ensure_eq, format_err, unimplemented_err,
+        unsupported_err,
     },
     packet::{PacketHeader, PacketTrait},
     parsing_reader::BufReadParsing,
@@ -130,24 +130,18 @@ impl SymKeyEncryptedSessionKey {
 
     pub fn sym_algorithm(&self) -> Option<SymmetricKeyAlgorithm> {
         match self {
-            Self::V4 {
-                ref sym_algorithm, ..
-            } => Some(*sym_algorithm),
-            Self::V5 {
-                ref sym_algorithm, ..
-            } => Some(*sym_algorithm),
-            Self::V6 {
-                ref sym_algorithm, ..
-            } => Some(*sym_algorithm),
+            Self::V4 { sym_algorithm, .. } => Some(*sym_algorithm),
+            Self::V5 { sym_algorithm, .. } => Some(*sym_algorithm),
+            Self::V6 { sym_algorithm, .. } => Some(*sym_algorithm),
             Self::Other { .. } => None,
         }
     }
 
     pub fn s2k(&self) -> Option<&StringToKey> {
         match self {
-            Self::V4 { ref s2k, .. } => Some(s2k),
-            Self::V5 { ref s2k, .. } => Some(s2k),
-            Self::V6 { ref s2k, .. } => Some(s2k),
+            Self::V4 { s2k, .. } => Some(s2k),
+            Self::V5 { s2k, .. } => Some(s2k),
+            Self::V6 { s2k, .. } => Some(s2k),
             Self::Other { .. } => None,
         }
     }
@@ -265,15 +259,9 @@ impl SymKeyEncryptedSessionKey {
 
     pub fn encrypted_key(&self) -> Option<&Bytes> {
         match self {
-            Self::V4 {
-                ref encrypted_key, ..
-            } => Some(encrypted_key),
-            Self::V5 {
-                ref encrypted_key, ..
-            } => Some(encrypted_key),
-            Self::V6 {
-                ref encrypted_key, ..
-            } => Some(encrypted_key),
+            Self::V4 { encrypted_key, .. } => Some(encrypted_key),
+            Self::V5 { encrypted_key, .. } => Some(encrypted_key),
+            Self::V6 { encrypted_key, .. } => Some(encrypted_key),
             Self::Other { .. } => None,
         }
     }

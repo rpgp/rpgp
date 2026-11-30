@@ -7,10 +7,10 @@ use bytes::Bytes;
 use rand::{CryptoRng, Rng};
 
 use crate::{
-    errors::{ensure, Result},
+    errors::{Result, ensure},
     packet::{
-        PacketHeader, PacketTrait, Signature, SignatureConfig, SignatureType, Subpacket,
-        SubpacketData, CERTIFICATION_SIGNATURE_TYPES,
+        CERTIFICATION_SIGNATURE_TYPES, PacketHeader, PacketTrait, Signature, SignatureConfig,
+        SignatureType, Subpacket, SubpacketData,
     },
     parsing_reader::BufReadParsing,
     ser::Serialize,

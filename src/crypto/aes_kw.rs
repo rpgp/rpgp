@@ -1,6 +1,6 @@
 use generic_array::{
-    typenum::{U16, U24, U32},
     GenericArray,
+    typenum::{U16, U24, U32},
 };
 use snafu::{ResultExt, Snafu};
 use zeroize::Zeroizing;

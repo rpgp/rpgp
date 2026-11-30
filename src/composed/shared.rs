@@ -7,7 +7,7 @@ use log::{debug, warn};
 
 use crate::{
     armor::{self, BlockType, DearmorOptions},
-    errors::{bail, format_err, unimplemented_err, Error, Result},
+    errors::{Error, Result, bail, format_err, unimplemented_err},
     packet::{Packet, PacketParser},
 };
 
@@ -256,7 +256,7 @@ pub(crate) fn filter_parsed_packet_results(p: Result<Packet>) -> Option<Result<P
                 debug!("error: {message}");
                 return None;
             }
-            if let Error::InvalidPacketContent { ref source } = &e {
+            if let Error::InvalidPacketContent { source } = &e {
                 let err: &Error = source; // unbox
                 if let Error::Unsupported { message, .. } = err {
                     // "Error::Unsupported" signals parser errors that we can safely ignore

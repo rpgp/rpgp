@@ -8,8 +8,8 @@ use x25519_dalek::{PublicKey, StaticSecret};
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::{
-    crypto::{aes_kw, Decryptor},
-    errors::{bail, ensure, Result},
+    crypto::{Decryptor, aes_kw},
+    errors::{Result, bail, ensure},
     ser::Serialize,
     types::X25519PublicParams,
 };

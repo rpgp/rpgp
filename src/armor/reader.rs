@@ -1,21 +1,21 @@
 use std::{cmp::PartialEq, collections::BTreeMap, fmt, hash::Hasher, io, io::prelude::*, str};
 
-use base64::engine::{general_purpose::STANDARD, Engine as _};
+use base64::engine::{Engine as _, general_purpose::STANDARD};
 use buffer_redux::BufReader;
 use byteorder::{BigEndian, ByteOrder};
 use nom::{
+    AsChar, IResult, Input, Parser,
     branch::alt,
     bytes::streaming::{tag, take, take_until, take_until1},
     character::streaming::{digit1, line_ending, not_line_ending, space0},
     combinator::{complete, map, map_res, opt, success, value},
     multi::many0,
     sequence::{delimited, pair, preceded, terminated},
-    AsChar, IResult, Input, Parser,
 };
 
 use crate::{
     base64::{Base64Decoder, Base64Reader},
-    errors::{bail, Result},
+    errors::{Result, bail},
     ser::Serialize,
 };
 
@@ -543,14 +543,14 @@ impl<R: BufRead> Dearmor<R> {
         base_decoder: &mut Base64Decoder<Base64Reader<R>>,
     ) -> io::Result<usize> {
         let size = base_decoder.read(into)?;
-        if let Some(crc) = self.crc.as_mut() {
-            if size > 0 {
-                // update the hash
-                let data = into
-                    .get(0..size)
-                    .ok_or_else(|| io::Error::other("read more than the buffer holds"))?;
-                crc.write(data);
-            }
+        if let Some(crc) = self.crc.as_mut()
+            && size > 0
+        {
+            // update the hash
+            let data = into
+                .get(0..size)
+                .ok_or_else(|| io::Error::other("read more than the buffer holds"))?;
+            crc.write(data);
         }
 
         Ok(size)
@@ -559,15 +559,15 @@ impl<R: BufRead> Dearmor<R> {
     fn read_footer(&mut self, mut b: BufReader<R>) -> Result<()> {
         let (checksum, footer_typ) =
             read_from_buf(&mut b, "armor footer", self.max_buffer_limit, footer_parser)?;
-        if let Some(ref header_typ) = self.typ {
-            if header_typ != &footer_typ {
-                self.current_part = Part::Done(b);
-                bail!(
-                    "armor ascii footer does not match header: {:?} != {:?}",
-                    self.typ,
-                    footer_typ
-                );
-            }
+        if let Some(ref header_typ) = self.typ
+            && header_typ != &footer_typ
+        {
+            self.current_part = Part::Done(b);
+            bail!(
+                "armor ascii footer does not match header: {:?} != {:?}",
+                self.typ,
+                footer_typ
+            );
         }
         self.checksum = checksum;
         self.current_part = Part::Done(b);

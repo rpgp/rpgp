@@ -1,5 +1,5 @@
 use crate::{
-    errors::{bail, format_err, Result},
+    errors::{Result, bail, format_err},
     types::KeyVersion,
 };
 

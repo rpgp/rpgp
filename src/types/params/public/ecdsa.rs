@@ -5,8 +5,8 @@ use bytes::Bytes;
 use elliptic_curve::sec1::ToEncodedPoint;
 
 use crate::{
-    crypto::ecc_curve::{ecc_curve_from_oid, ECCCurve},
-    errors::{format_err, Result},
+    crypto::ecc_curve::{ECCCurve, ecc_curve_from_oid},
+    errors::{Result, format_err},
     parsing_reader::BufReadParsing,
     ser::Serialize,
     types::Mpi,

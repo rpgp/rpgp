@@ -8,7 +8,7 @@ use proptest::prelude::*;
 use super::Mpi;
 use crate::{
     crypto::{public_key::PublicKeyAlgorithm, sym::SymmetricKeyAlgorithm},
-    errors::{unsupported_err, InvalidInputSnafu, Result},
+    errors::{InvalidInputSnafu, Result, unsupported_err},
     parsing_reader::BufReadParsing,
     ser::Serialize,
 };

@@ -4,7 +4,7 @@ use zeroize::ZeroizeOnDrop;
 
 use crate::{
     crypto::{aead::AeadAlgorithm, public_key::PublicKeyAlgorithm, sym::SymmetricKeyAlgorithm},
-    errors::{bail, InvalidInputSnafu, Result},
+    errors::{InvalidInputSnafu, Result, bail},
     parsing_reader::BufReadParsing,
     types::*,
 };
@@ -141,14 +141,14 @@ fn parse_secret_fields<B: BufRead>(
             let s2k = StringToKey::try_from_reader(&mut i)?;
 
             // if we got a length field (in v6), check that it contained a consistent value
-            if let Some(len) = len {
-                if s2k.len()? != len {
-                    bail!(
-                        "String2Key length {} doesn't match for s2k type {:?}",
-                        len,
-                        s2k
-                    );
-                }
+            if let Some(len) = len
+                && s2k.len()? != len
+            {
+                bail!(
+                    "String2Key length {} doesn't match for s2k type {:?}",
+                    len,
+                    s2k
+                );
             }
 
             let Some(nonce_size) = aead_mode.nonce_size() else {
@@ -179,14 +179,14 @@ fn parse_secret_fields<B: BufRead>(
             let s2k = StringToKey::try_from_reader(&mut i)?;
 
             // if we got a length field (in v6), check that it contained a consistent value
-            if let Some(len) = len {
-                if s2k.len()? != len {
-                    bail!(
-                        "String2Key length {} doesn't match for s2k type {:?}",
-                        len,
-                        s2k
-                    );
-                }
+            if let Some(len) = len
+                && s2k.len()? != len
+            {
+                bail!(
+                    "String2Key length {} doesn't match for s2k type {:?}",
+                    len,
+                    s2k
+                );
             }
 
             let iv = i.take_bytes(sym_alg.block_size())?.freeze();

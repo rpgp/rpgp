@@ -13,7 +13,7 @@ categories = ["cryptography", "email"]
 
 exclude = ["tests/tests/*"]
 
-edition = "2021"
+edition = "2024"
 rust-version = "1.88"
 
 [lib]

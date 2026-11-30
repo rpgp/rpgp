@@ -3,16 +3,16 @@ use std::cmp::PartialEq;
 use cx448::x448::{PublicKey, Secret};
 use log::debug;
 use ml_kem::{
-    kem::{Decapsulate, DecapsulationKey, Encapsulate, EncapsulationKey},
     KemCore, MlKem1024, MlKem1024Params,
+    kem::{Decapsulate, DecapsulationKey, Encapsulate, EncapsulationKey},
 };
 use rand::{CryptoRng, Rng};
 use sha3::{Digest, Sha3_256};
 use zeroize::{ZeroizeOnDrop, Zeroizing};
 
 use crate::{
-    crypto::{aes_kw, public_key::PublicKeyAlgorithm, Decryptor},
-    errors::{ensure, Result},
+    crypto::{Decryptor, aes_kw, public_key::PublicKeyAlgorithm},
+    errors::{Result, ensure},
     ser::Serialize,
     types::MlKem1024X448PublicParams,
 };

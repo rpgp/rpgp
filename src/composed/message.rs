@@ -6,8 +6,8 @@ mod types;
 
 pub use self::{
     builder::{
-        Builder as MessageBuilder, DummyReader, Encryption, EncryptionSeipdV1, EncryptionSeipdV2,
-        NoEncryption, SubpacketConfig, DEFAULT_PARTIAL_CHUNK_SIZE,
+        Builder as MessageBuilder, DEFAULT_PARTIAL_CHUNK_SIZE, DummyReader, Encryption,
+        EncryptionSeipdV1, EncryptionSeipdV2, NoEncryption, SubpacketConfig,
     },
     decrypt::*,
     reader::*,

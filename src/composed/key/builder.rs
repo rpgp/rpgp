@@ -6,15 +6,15 @@ use smallvec::SmallVec;
 
 #[cfg(feature = "pqc")]
 use crate::crypto::{
-    ml_dsa65_ed25519, ml_dsa87_ed448, ml_kem1024_x448, ml_kem768_x25519, slh_dsa_shake128f,
+    ml_dsa65_ed25519, ml_dsa87_ed448, ml_kem768_x25519, ml_kem1024_x448, slh_dsa_shake128f,
     slh_dsa_shake128s, slh_dsa_shake256s,
 };
 use crate::{
     composed::{KeyDetails, SignedSecretKey},
     crypto::{
-        aead::AeadAlgorithm, dsa, ecc_curve::ECCCurve, ecdh, ecdsa, ed25519, ed448, eddsa_legacy,
-        hash::HashAlgorithm, public_key::PublicKeyAlgorithm, rsa, sym::SymmetricKeyAlgorithm,
-        x25519, x448,
+        aead::AeadAlgorithm, dsa, ecc_curve::ECCCurve, ecdh, ecdsa, ed448, ed25519, eddsa_legacy,
+        hash::HashAlgorithm, public_key::PublicKeyAlgorithm, rsa, sym::SymmetricKeyAlgorithm, x448,
+        x25519,
     },
     errors::Result,
     packet::{self, KeyFlags, PubKeyInner, UserAttribute, UserId},
@@ -1361,15 +1361,17 @@ mod tests {
         let signed_public_key = signed_secret_key.to_public_key();
 
         // The signing capable subkey should have an embedded signature
-        assert!(signed_public_key
-            .public_subkeys
-            .first()
-            .expect("signing subkey")
-            .signatures
-            .first()
-            .expect("binding signature")
-            .embedded_signature()
-            .is_some());
+        assert!(
+            signed_public_key
+                .public_subkeys
+                .first()
+                .expect("signing subkey")
+                .signatures
+                .first()
+                .expect("binding signature")
+                .embedded_signature()
+                .is_some()
+        );
 
         signed_public_key
             .verify_bindings()

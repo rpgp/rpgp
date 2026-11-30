@@ -157,7 +157,7 @@ mod tests {
     use rand_chacha::ChaCha8Rng;
 
     use super::*;
-    use crate::util::test::{check_strings, random_string, ChaosReader};
+    use crate::util::test::{ChaosReader, check_strings, random_string};
 
     #[test]
     fn reader_normalized_lf() {

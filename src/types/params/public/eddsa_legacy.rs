@@ -4,8 +4,8 @@ use byteorder::WriteBytesExt;
 use bytes::Bytes;
 
 use crate::{
-    crypto::ecc_curve::{ecc_curve_from_oid, ECCCurve},
-    errors::{ensure_eq, format_err, Result},
+    crypto::ecc_curve::{ECCCurve, ecc_curve_from_oid},
+    errors::{Result, ensure_eq, format_err},
     parsing_reader::BufReadParsing,
     ser::Serialize,
     types::Mpi,

@@ -1,6 +1,6 @@
 use std::fs::File;
 
-use criterion::{black_box, criterion_group, Criterion};
+use criterion::{Criterion, black_box, criterion_group};
 use pgp::{
     composed::{Deserializable, KeyType, SignedSecretKey},
     crypto::ecc_curve::ECCCurve,

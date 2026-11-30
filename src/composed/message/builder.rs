@@ -18,7 +18,7 @@ use crate::{
         hash::HashAlgorithm,
         sym::SymmetricKeyAlgorithm,
     },
-    errors::{bail, ensure, ensure_eq, Result},
+    errors::{Result, bail, ensure, ensure_eq},
     line_writer::{LineBreak, LineWriter},
     packet::{
         CompressedDataGenerator, DataMode, LiteralDataGenerator, LiteralDataHeader,
@@ -31,7 +31,7 @@ use crate::{
         CompressionAlgorithm, EncryptionKey, Fingerprint, KeyVersion, PacketHeaderVersion,
         PacketLength, Password, SigningKey, StringToKey, Tag, Timestamp,
     },
-    util::{fill_buffer, TeeWriter},
+    util::{TeeWriter, fill_buffer},
 };
 
 pub type DummyReader = std::io::Cursor<Vec<u8>>;
@@ -1537,7 +1537,7 @@ mod tests {
         crypto::sym::SymmetricKeyAlgorithm,
         packet::SubpacketType,
         types::{DecryptionKey, EskType, KeyDetails, KeyId, Timestamp},
-        util::test::{check_strings, random_string, ChaosReader},
+        util::test::{ChaosReader, check_strings, random_string},
     };
 
     #[test]
@@ -2294,8 +2294,8 @@ mod tests {
     }
 
     #[test]
-    fn utf8_reader_partial_size_compression_zip_roundtrip_public_key_x25519_seipdv2_sign_twice(
-    ) -> TestResult {
+    fn utf8_reader_partial_size_compression_zip_roundtrip_public_key_x25519_seipdv2_sign_twice()
+    -> TestResult {
         let _ = pretty_env_logger::try_init();
         let mut rng = ChaCha20Rng::seed_from_u64(1);
 
@@ -2395,8 +2395,8 @@ mod tests {
     }
 
     #[test]
-    fn utf8_reader_partial_size_compression_zip_roundtrip_no_encryption_seipdv2_sign_twice(
-    ) -> TestResult {
+    fn utf8_reader_partial_size_compression_zip_roundtrip_no_encryption_seipdv2_sign_twice()
+    -> TestResult {
         let _ = pretty_env_logger::try_init();
         let mut rng = ChaCha20Rng::seed_from_u64(1);
 
@@ -2637,9 +2637,11 @@ mod tests {
                 .unwrap(),
             SubpacketData::IssuerFingerprint(key.public_key().fingerprint())
         );
-        assert!(hashed
-            .iter()
-            .any(|sp| sp.typ() == SubpacketType::SignatureCreationTime));
+        assert!(
+            hashed
+                .iter()
+                .any(|sp| sp.typ() == SubpacketType::SignatureCreationTime)
+        );
         assert_eq!(
             hashed
                 .iter()

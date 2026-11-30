@@ -8,7 +8,7 @@ use zeroize::Zeroizing;
 use crate::{
     composed::RawSessionKey,
     crypto::{checksum, public_key::PublicKeyAlgorithm, sym::SymmetricKeyAlgorithm},
-    errors::{bail, ensure_eq, Result},
+    errors::{Result, bail, ensure_eq},
     packet::{PacketHeader, PacketTrait},
     parsing_reader::BufReadParsing,
     ser::Serialize,
@@ -424,7 +424,7 @@ impl PublicKeyEncryptedSessionKey {
         eb: [u8; 32],
         k: crate::types::ForwardingProxyParameter,
     ) -> Result<[u8; 32]> {
-        use curve25519_dalek::{traits::IsIdentity, MontgomeryPoint, Scalar};
+        use curve25519_dalek::{MontgomeryPoint, Scalar, traits::IsIdentity};
 
         let ephemeral = MontgomeryPoint(eb);
 

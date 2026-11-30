@@ -8,7 +8,7 @@ use num_enum::{FromPrimitive, IntoPrimitive};
 use proptest::prelude::*;
 
 use crate::{
-    errors::{ensure, Result},
+    errors::{Result, ensure},
     line_writer::LineBreak,
     normalize_lines::normalize_lines,
     packet::{PacketHeader, PacketTrait},
@@ -504,7 +504,7 @@ impl<R: io::Read> LiteralDataGenerator<R> {
 
     pub(crate) fn len(&self) -> Option<u32> {
         match self {
-            Self::Fixed(ref fixed) => Some(fixed.total_len),
+            Self::Fixed(fixed) => Some(fixed.total_len),
             Self::Partial { .. } => None,
         }
     }
@@ -520,8 +520,8 @@ impl<R: io::Read> LiteralDataGenerator<R> {
 impl<R: io::Read> io::Read for LiteralDataGenerator<R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         let read = match self {
-            Self::Fixed(ref mut fixed) => fixed.read(buf)?,
-            Self::Partial(ref mut partial) => partial.read(buf)?,
+            Self::Fixed(fixed) => fixed.read(buf)?,
+            Self::Partial(partial) => partial.read(buf)?,
         };
         Ok(read)
     }
@@ -722,7 +722,7 @@ mod tests {
     use crate::{
         normalize_lines::normalize_lines,
         packet::Packet,
-        util::test::{check_strings, random_string, random_utf8_string, ChaosReader},
+        util::test::{ChaosReader, check_strings, random_string, random_utf8_string},
     };
 
     #[test]

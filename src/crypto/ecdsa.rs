@@ -6,8 +6,8 @@ use signature::hazmat::{PrehashSigner, PrehashVerifier};
 use zeroize::ZeroizeOnDrop;
 
 use crate::{
-    crypto::{ecc_curve::ECCCurve, hash::HashAlgorithm, Signer},
-    errors::{bail, ensure, unsupported_err, Error, Result},
+    crypto::{Signer, ecc_curve::ECCCurve, hash::HashAlgorithm},
+    errors::{Error, Result, bail, ensure, unsupported_err},
     ser::Serialize,
     types::{EcdsaPublicParams, Mpi, SignatureBytes},
 };
@@ -51,19 +51,19 @@ impl TryFrom<&SecretKey> for EcdsaPublicParams {
 
     fn try_from(value: &SecretKey) -> std::result::Result<Self, Self::Error> {
         match value {
-            SecretKey::P256(ref p) => Ok(EcdsaPublicParams::P256 {
+            SecretKey::P256(p) => Ok(EcdsaPublicParams::P256 {
                 key: p.public_key(),
             }),
-            SecretKey::P384(ref p) => Ok(EcdsaPublicParams::P384 {
+            SecretKey::P384(p) => Ok(EcdsaPublicParams::P384 {
                 key: p.public_key(),
             }),
-            SecretKey::P521(ref p) => Ok(EcdsaPublicParams::P521 {
+            SecretKey::P521(p) => Ok(EcdsaPublicParams::P521 {
                 key: p.public_key(),
             }),
-            SecretKey::Secp256k1(ref p) => Ok(EcdsaPublicParams::Secp256k1 {
+            SecretKey::Secp256k1(p) => Ok(EcdsaPublicParams::Secp256k1 {
                 key: p.public_key(),
             }),
-            SecretKey::Unsupported { ref curve, .. } => {
+            SecretKey::Unsupported { curve, .. } => {
                 bail!("unsupported curve, cannot convert: {}", curve);
             }
         }

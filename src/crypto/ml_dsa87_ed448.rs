@@ -4,8 +4,8 @@ use signature::{Signer as _, Verifier};
 use zeroize::ZeroizeOnDrop;
 
 use crate::{
-    crypto::{hash::HashAlgorithm, Signer},
-    errors::{bail, ensure, ensure_eq, Result},
+    crypto::{Signer, hash::HashAlgorithm},
+    errors::{Result, bail, ensure, ensure_eq},
     ser::Serialize,
     types::{MlDsa87Ed448PublicParams, SignatureBytes},
 };

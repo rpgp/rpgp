@@ -2,7 +2,7 @@
 
 use std::io::{self, BufRead, Read};
 
-use base64::engine::{general_purpose::GeneralPurpose, Engine};
+use base64::engine::{Engine, general_purpose::GeneralPurpose};
 use buffer_redux::{BufReader, Buffer};
 
 const BUF_SIZE: usize = 1024;
@@ -148,7 +148,7 @@ mod tests {
         ]);
 
         for i in 0..n {
-            let data: Vec<u8> = (0..i).map(|_| rng.gen()).collect();
+            let data: Vec<u8> = (0..i).map(|_| rng.r#gen()).collect();
             let mut encoded_data = ENGINE.encode(&data);
 
             if insert_lines {

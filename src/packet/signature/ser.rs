@@ -4,10 +4,10 @@ use byteorder::{BigEndian, WriteBytesExt};
 use log::debug;
 
 use crate::{
-    errors::{bail, ensure_eq, unimplemented_err, unsupported_err, Result},
+    errors::{Result, bail, ensure_eq, unimplemented_err, unsupported_err},
     packet::{
-        signature::{types::*, SignatureConfig},
         SignatureVersionSpecific, Subpacket, SubpacketData, SubpacketType,
+        signature::{SignatureConfig, types::*},
     },
     ser::Serialize,
 };
@@ -261,7 +261,7 @@ impl Serialize for SubpacketData {
     }
 
     fn write_len(&self) -> usize {
-        let len = match &self {
+        match &self {
             SubpacketData::SignatureCreationTime(d) => d.write_len(),
             SubpacketData::SignatureExpirationTime(d) => d.write_len(),
             SubpacketData::KeyExpirationTime(d) => d.write_len(),
@@ -301,9 +301,7 @@ impl Serialize for SubpacketData {
             SubpacketData::Experimental(_, body) => body.len(),
             SubpacketData::Other(_, body) => body.len(),
             SubpacketData::SignatureTarget(_, _, hash) => 2 + hash.len(),
-        };
-
-        len
+        }
     }
 }
 

@@ -3,7 +3,7 @@ use std::io;
 use log::{debug, warn};
 
 use crate::{
-    errors::{ensure, Result},
+    errors::{Result, ensure},
     packet::{PacketTrait, Signature, UserAttribute, UserId},
     ser::Serialize,
     types::{KeyDetails, Tag, VerifyingKey},

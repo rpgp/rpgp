@@ -3,13 +3,13 @@ use std::{
     io::Read,
 };
 
-use criterion::{black_box, criterion_group, BenchmarkId, Criterion, Throughput};
+use criterion::{BenchmarkId, Criterion, Throughput, black_box, criterion_group};
 use pgp::{
     composed::{Deserializable, KeyType, Message, MessageBuilder, SignedSecretKey},
     crypto::{ecc_curve::ECCCurve, sym::SymmetricKeyAlgorithm},
     types::{Password, StringToKey},
 };
-use rand::{thread_rng, RngCore};
+use rand::{RngCore, thread_rng};
 
 use super::build_key;
 

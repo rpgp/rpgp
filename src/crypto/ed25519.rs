@@ -19,8 +19,8 @@ use signature::{Signer as _, Verifier};
 use zeroize::{ZeroizeOnDrop, Zeroizing};
 
 use crate::{
-    crypto::{hash::HashAlgorithm, Signer},
-    errors::{bail, ensure, ensure_eq, Result},
+    crypto::{Signer, hash::HashAlgorithm},
+    errors::{Result, bail, ensure, ensure_eq},
     ser::Serialize,
     types::{Ed25519PublicParams, EddsaLegacyPublicParams, Mpi, SignatureBytes},
 };

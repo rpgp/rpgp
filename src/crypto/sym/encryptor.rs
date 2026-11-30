@@ -3,7 +3,7 @@ use blowfish::Blowfish;
 use bytes::{Buf, Bytes, BytesMut};
 use camellia::{Camellia128, Camellia192, Camellia256};
 use cast5::Cast5;
-use cfb_mode::{cipher::KeyIvInit, BufEncryptor};
+use cfb_mode::{BufEncryptor, cipher::KeyIvInit};
 use cipher::{BlockCipher, BlockDecrypt, BlockEncryptMut, BlockSizeUser};
 use des::TdesEde3;
 use idea::Idea;
@@ -14,7 +14,7 @@ use twofish::Twofish;
 
 use crate::{
     crypto::sym::SymmetricKeyAlgorithm,
-    errors::{bail, unsupported_err, Result},
+    errors::{Result, bail, unsupported_err},
     util::fill_buffer,
 };
 
@@ -94,33 +94,33 @@ where
 {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         match self {
-            Self::Idea(ref mut i) => i.read(buf),
-            Self::TripleDes(ref mut i) => i.read(buf),
-            Self::Cast5(ref mut i) => i.read(buf),
-            Self::Blowfish(ref mut i) => i.read(buf),
-            Self::Aes128(ref mut i) => i.read(buf),
-            Self::Aes192(ref mut i) => i.read(buf),
-            Self::Aes256(ref mut i) => i.read(buf),
-            Self::Twofish(ref mut i) => i.read(buf),
-            Self::Camellia128(ref mut i) => i.read(buf),
-            Self::Camellia192(ref mut i) => i.read(buf),
-            Self::Camellia256(ref mut i) => i.read(buf),
+            Self::Idea(i) => i.read(buf),
+            Self::TripleDes(i) => i.read(buf),
+            Self::Cast5(i) => i.read(buf),
+            Self::Blowfish(i) => i.read(buf),
+            Self::Aes128(i) => i.read(buf),
+            Self::Aes192(i) => i.read(buf),
+            Self::Aes256(i) => i.read(buf),
+            Self::Twofish(i) => i.read(buf),
+            Self::Camellia128(i) => i.read(buf),
+            Self::Camellia192(i) => i.read(buf),
+            Self::Camellia256(i) => i.read(buf),
         }
     }
 
     fn read_to_end(&mut self, buf: &mut Vec<u8>) -> std::io::Result<usize> {
         match self {
-            Self::Idea(ref mut i) => i.read_to_end(buf),
-            Self::TripleDes(ref mut i) => i.read_to_end(buf),
-            Self::Cast5(ref mut i) => i.read_to_end(buf),
-            Self::Blowfish(ref mut i) => i.read_to_end(buf),
-            Self::Aes128(ref mut i) => i.read_to_end(buf),
-            Self::Aes192(ref mut i) => i.read_to_end(buf),
-            Self::Aes256(ref mut i) => i.read_to_end(buf),
-            Self::Twofish(ref mut i) => i.read_to_end(buf),
-            Self::Camellia128(ref mut i) => i.read_to_end(buf),
-            Self::Camellia192(ref mut i) => i.read_to_end(buf),
-            Self::Camellia256(ref mut i) => i.read_to_end(buf),
+            Self::Idea(i) => i.read_to_end(buf),
+            Self::TripleDes(i) => i.read_to_end(buf),
+            Self::Cast5(i) => i.read_to_end(buf),
+            Self::Blowfish(i) => i.read_to_end(buf),
+            Self::Aes128(i) => i.read_to_end(buf),
+            Self::Aes192(i) => i.read_to_end(buf),
+            Self::Aes256(i) => i.read_to_end(buf),
+            Self::Twofish(i) => i.read_to_end(buf),
+            Self::Camellia128(i) => i.read_to_end(buf),
+            Self::Camellia192(i) => i.read_to_end(buf),
+            Self::Camellia256(i) => i.read_to_end(buf),
         }
     }
 }

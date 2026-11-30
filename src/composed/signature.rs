@@ -7,7 +7,7 @@ use crate::{
     armor,
     composed::{ArmorOptions, Deserializable, SubpacketConfig},
     crypto::hash::HashAlgorithm,
-    errors::{bail, format_err, Result},
+    errors::{Result, bail, format_err},
     packet::{Packet, PacketTrait, Signature, SignatureConfig, SignatureType},
     ser::Serialize,
     types::{KeyVersion, Password, SigningKey, Tag, VerifyingKey},
@@ -231,7 +231,7 @@ fn next<I: Iterator<Item = Result<Packet>>>(
 
 #[cfg(test)]
 mod tests {
-    use rand::{seq::SliceRandom, RngCore, SeedableRng};
+    use rand::{RngCore, SeedableRng, seq::SliceRandom};
     use rand_chacha::ChaCha20Rng;
 
     use crate::{

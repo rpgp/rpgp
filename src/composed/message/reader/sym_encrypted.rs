@@ -4,7 +4,7 @@ use super::PacketBodyReader;
 use crate::{
     composed::PlainSessionKey,
     crypto::sym::StreamDecryptor,
-    errors::{bail, Result},
+    errors::{Result, bail},
     packet::PacketHeader,
     types::Tag,
 };
@@ -79,7 +79,7 @@ impl<R: BufRead> SymEncryptedDataReader<R> {
 impl<R: BufRead> BufRead for SymEncryptedDataReader<R> {
     fn fill_buf(&mut self) -> io::Result<&[u8]> {
         match self {
-            Self::Body { ref mut decryptor } => decryptor.fill_buf(),
+            Self::Body { decryptor } => decryptor.fill_buf(),
             Self::Error => Err(io::Error::other("SymEncryptedDataReader errored")),
         }
     }

@@ -37,14 +37,14 @@ mod slh_dsa_shake256s;
 
 pub use self::{
     dsa::DsaPublicParams, ecdh::EcdhPublicParams, ecdsa::EcdsaPublicParams,
-    ed25519::Ed25519PublicParams, ed448::Ed448PublicParams, eddsa_legacy::EddsaLegacyPublicParams,
-    elgamal::ElgamalPublicParams, rsa::RsaPublicParams, x25519::X25519PublicParams,
-    x448::X448PublicParams,
+    ed448::Ed448PublicParams, ed25519::Ed25519PublicParams, eddsa_legacy::EddsaLegacyPublicParams,
+    elgamal::ElgamalPublicParams, rsa::RsaPublicParams, x448::X448PublicParams,
+    x25519::X25519PublicParams,
 };
 #[cfg(feature = "pqc")]
 pub use self::{
     ml_dsa65_ed25519::MlDsa65Ed25519PublicParams, ml_dsa87_ed448::MlDsa87Ed448PublicParams,
-    ml_kem1024_x448::MlKem1024X448PublicParams, ml_kem768_x25519::MlKem768X25519PublicParams,
+    ml_kem768_x25519::MlKem768X25519PublicParams, ml_kem1024_x448::MlKem1024X448PublicParams,
     slh_dsa_shake128f::SlhDsaShake128fPublicParams, slh_dsa_shake128s::SlhDsaShake128sPublicParams,
     slh_dsa_shake256s::SlhDsaShake256sPublicParams,
 };
@@ -88,30 +88,30 @@ impl TryFrom<&PlainSecretParams> for PublicParams {
 
     fn try_from(secret: &PlainSecretParams) -> Result<Self, Self::Error> {
         match secret {
-            PlainSecretParams::RSA(ref p) => Ok(Self::RSA(p.into())),
-            PlainSecretParams::DSA(ref p) => Ok(Self::DSA(p.into())),
-            PlainSecretParams::ECDSA(ref p) => p.try_into().map(Self::ECDSA),
-            PlainSecretParams::ECDH(ref p) => Ok(Self::ECDH(p.try_into()?)),
-            PlainSecretParams::Elgamal(ref p) => Ok(Self::Elgamal(p.into())),
-            PlainSecretParams::Ed25519(ref p) => Ok(Self::Ed25519(p.into())),
-            PlainSecretParams::EdDSALegacy(ref p) => Ok(Self::EdDSALegacy(p.try_into()?)),
-            PlainSecretParams::X25519(ref p) => Ok(Self::X25519(p.into())),
+            PlainSecretParams::RSA(p) => Ok(Self::RSA(p.into())),
+            PlainSecretParams::DSA(p) => Ok(Self::DSA(p.into())),
+            PlainSecretParams::ECDSA(p) => p.try_into().map(Self::ECDSA),
+            PlainSecretParams::ECDH(p) => Ok(Self::ECDH(p.try_into()?)),
+            PlainSecretParams::Elgamal(p) => Ok(Self::Elgamal(p.into())),
+            PlainSecretParams::Ed25519(p) => Ok(Self::Ed25519(p.into())),
+            PlainSecretParams::EdDSALegacy(p) => Ok(Self::EdDSALegacy(p.try_into()?)),
+            PlainSecretParams::X25519(p) => Ok(Self::X25519(p.into())),
             #[cfg(feature = "pqc")]
-            PlainSecretParams::MlKem768X25519(ref p) => Ok(Self::MlKem768X25519(p.into())),
+            PlainSecretParams::MlKem768X25519(p) => Ok(Self::MlKem768X25519(p.into())),
             #[cfg(feature = "pqc")]
-            PlainSecretParams::MlKem1024X448(ref p) => Ok(Self::MlKem1024X448(p.into())),
+            PlainSecretParams::MlKem1024X448(p) => Ok(Self::MlKem1024X448(p.into())),
             #[cfg(feature = "pqc")]
-            PlainSecretParams::MlDsa65Ed25519(ref p) => Ok(Self::MlDsa65Ed25519(p.into())),
+            PlainSecretParams::MlDsa65Ed25519(p) => Ok(Self::MlDsa65Ed25519(p.into())),
             #[cfg(feature = "pqc")]
-            PlainSecretParams::MlDsa87Ed448(ref p) => Ok(Self::MlDsa87Ed448(p.into())),
+            PlainSecretParams::MlDsa87Ed448(p) => Ok(Self::MlDsa87Ed448(p.into())),
             #[cfg(feature = "pqc")]
-            PlainSecretParams::SlhDsaShake128s(ref p) => Ok(Self::SlhDsaShake128s(p.into())),
+            PlainSecretParams::SlhDsaShake128s(p) => Ok(Self::SlhDsaShake128s(p.into())),
             #[cfg(feature = "pqc")]
-            PlainSecretParams::SlhDsaShake128f(ref p) => Ok(Self::SlhDsaShake128f(p.into())),
+            PlainSecretParams::SlhDsaShake128f(p) => Ok(Self::SlhDsaShake128f(p.into())),
             #[cfg(feature = "pqc")]
-            PlainSecretParams::SlhDsaShake256s(ref p) => Ok(Self::SlhDsaShake256s(p.into())),
-            PlainSecretParams::X448(ref p) => Ok(Self::X448(p.into())),
-            PlainSecretParams::Ed448(ref p) => Ok(Self::Ed448(p.into())),
+            PlainSecretParams::SlhDsaShake256s(p) => Ok(Self::SlhDsaShake256s(p.into())),
+            PlainSecretParams::X448(p) => Ok(Self::X448(p.into())),
+            PlainSecretParams::Ed448(p) => Ok(Self::Ed448(p.into())),
             PlainSecretParams::Unknown { pub_params, .. } => Ok(Self::Unknown {
                 data: pub_params.clone(),
             }),
@@ -341,7 +341,7 @@ impl Serialize for PublicParams {
             PublicParams::SlhDsaShake256s(params) => {
                 params.to_writer(writer)?;
             }
-            PublicParams::Unknown { ref data } => {
+            PublicParams::Unknown { data } => {
                 writer.write_all(data)?;
             }
         }
@@ -410,7 +410,7 @@ impl Serialize for PublicParams {
             PublicParams::SlhDsaShake256s(params) => {
                 sum += params.write_len();
             }
-            PublicParams::Unknown { ref data } => {
+            PublicParams::Unknown { data } => {
                 sum += data.len();
             }
         }
