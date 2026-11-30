@@ -12,7 +12,7 @@ concurrency:
 env:
   RUST_BACKTRACE: 1
   RUSTFLAGS: -Dwarnings
-  RUST_NIGHTLY: nightly-2025-04-02
+  RUST_NIGHTLY: nightly-2026-11-15
 
 jobs:
   build_and_test_nix:
@@ -22,7 +22,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, macOS-latest]
         rust:
-          - nightly-2025-04-02
+          - nightly-2026-11-15
           - stable
 
     steps:
@@ -45,6 +45,18 @@ jobs:
       with:
         tool: nextest@0.9.80
 
+    - name: Cache
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        # Only save the cache when running CI on the main branch.
+        # PRs can then use this cache, but not overwrite it.
+        save-if: ${{ github.ref == 'refs/heads/main' }}
+
+        # Caching ~/.cargo/bin is not useful, but has caused problems in the past,
+        # e.g. <https://github.com/actions/runner-images/issues/14099>
+        # and <https://github.com/Swatinem/rust-cache/blob/d1527c8f67ef9af357290475d4af4b0fab8f12e0/README.md?plain=1#L210-L214>
+        cache-bin: false
+
     - name: tests
       run: cargo nextest run --lib --bins --tests --all
 
@@ -61,7 +73,7 @@ jobs:
 
     - name: pqc
       if: ${{ matrix.rust == env.RUST_NIGHTLY }}
-      run: cargo nextest run --lib --bins --tests --all --features draft-pqc
+      run: cargo nextest run --lib --bins --tests --all --features pqc
 
     - name: forwarding
       if: ${{ matrix.rust == env.RUST_NIGHTLY }}
@@ -78,7 +90,7 @@ jobs:
       run: cargo nextest run --lib --bins --tests --all --run-ignored ignored-only --release --features asm
 
     - name: pqc ignored
-      run: cargo nextest run --lib --bins --tests --all --run-ignored ignored-only --release --features draft-pqc
+      run: cargo nextest run --lib --bins --tests --all --run-ignored ignored-only --release --features pqc
 
   build_and_test_windows:
     name: Build and test (Windows)
@@ -111,13 +123,13 @@ jobs:
       run: cargo nextest run --lib --bins --tests --all
 
     - name: tests - pqc
-      run: cargo nextest run --lib --bins --tests --all --features draft-pqc
+      run: cargo nextest run --lib --bins --tests --all --features pqc
 
     - name: tests ignored
       run: cargo nextest run --lib --bins --tests --all --run-ignored ignored-only --release
 
     - name: tests ignored - pqc
-      run: cargo nextest run --lib --bins --tests --all --run-ignored ignored-only --release --features draft-pqc
+      run: cargo nextest run --lib --bins --tests --all --run-ignored ignored-only --release --features pqc
 
   cross:
     name: Cross compile
@@ -141,7 +153,7 @@ jobs:
     - name: Install stable
       uses: actions-rs/toolchain@v1
       with:
-        toolchain: 1.88
+        toolchain: 1.91
         target: ${{ matrix.target }}
         override: true
 
@@ -152,7 +164,7 @@ jobs:
       run: cross test --release --all --target ${{ matrix.target }}
 
     - name: test - pqc
-      run: cross test --release --all --target ${{ matrix.target }} --features draft-pqc
+      run: cross test --release --all --target ${{ matrix.target }} --features pqc
 
   check_wasm:
     name: Check wasm targets
@@ -160,7 +172,7 @@ jobs:
     strategy:
       matrix:
         rust:
-          - nightly-2025-04-02
+          - nightly-2026-11-15
           - stable
 
     steps:
@@ -189,7 +201,7 @@ jobs:
       uses: actions-rs/cargo@v1
       with:
         command: check
-        args: --target wasm32-unknown-unknown --no-default-features --features wasm,draft-pqc
+        args: --target wasm32-unknown-unknown --no-default-features --features wasm,pqc
 
   check_fmt:
     name: Checking fmt

@@ -1,7 +1,25 @@
+use std::io::BufReader;
+
 use pgp::{
-    composed::{Deserializable, Message},
-    types::EncryptionKey,
+    composed::{Deserializable, Message, SignedSecretKey},
+    packet::{NewPacketHeader, PacketHeader, Signature},
+    types::{EncryptionKey, KeyDetails, PacketLength, Password},
 };
+
+/// Test case from https://github.com/rpgp/rpgp/issues/146
+#[test]
+fn malformed_signature_146() {
+    let data: &[u8] = &[5, 2, 2, 11, 0, 2, 0, 0];
+    let res = Signature::try_from_reader(
+        PacketHeader::New {
+            header: NewPacketHeader::new(),
+            length: PacketLength::Fixed(99),
+        },
+        BufReader::new(data),
+    );
+
+    assert!(res.is_ok());
+}
 
 /// RPG-022
 #[test]
@@ -356,4 +374,112 @@ fn oom_signature_1() {
 
     let res = pgp::composed::DetachedSignature::from_bytes(&bad_input[..]);
     assert!(res.is_err());
+}
+
+#[test]
+fn signed_public_key_legacy_key_id_crash() {
+    let bad_input = [155, 2, 23, 4, 1, 165, 0, 23, 1, 0, 1, 165, 0, 1, 23];
+
+    let res = pgp::composed::SignedPublicKey::from_bytes(&bad_input[..]);
+
+    // on affected versions:
+    // debug behavior: `attempt to subtract with overflow`
+    // release behavior: `range start index 18446744073709551609 out of range for slice of length 1`
+    res.unwrap().legacy_key_id();
+}
+
+#[test]
+fn pr662_crash1() {
+    // Crash for an intermediate state of https://github.com/rpgp/rpgp/pull/662
+    let bad_input: &[u8] = &[
+        193, 192, 204, 3, 124, 47, 170, 77, 249, 60, 55, 178, 1, 12, 0, 208, 100, 161, 141, 75,
+        159, 113, 34, 116, 60, 162, 234, 101, 121, 180, 166, 145, 180, 141, 129, 118, 249, 252,
+        233, 3, 138, 5, 161, 253, 89, 240, 169, 110, 130, 20, 110, 161, 161, 254, 101, 101, 133,
+        165, 98, 71, 131, 44, 34, 162, 168, 127, 62, 14, 212, 125, 240, 165, 8, 244, 106, 145, 11,
+        255, 196, 139, 135, 34, 237, 143, 198, 208, 222, 56, 228, 205, 41, 180, 93, 11, 95, 220,
+        135, 164, 116, 222, 95, 162, 40, 221, 237, 12, 33, 94, 81, 16, 84, 139, 204, 147, 143, 112,
+        147, 75, 14, 29, 195, 229, 200, 219, 240, 54, 95, 129, 160, 230, 122, 180, 139, 232, 73,
+        136, 28, 162, 45, 208, 110, 95, 125, 143, 220, 27, 187, 107, 21, 9, 160, 190, 110, 9, 250,
+        196, 81, 148, 115, 201, 46, 41, 54, 51, 141, 24, 103, 152, 188, 177, 239, 30, 161, 83, 87,
+        204, 249, 153, 65, 125, 138, 38, 150, 124, 48, 226, 0, 39, 95, 89, 59, 16, 89, 110, 87, 34,
+        110, 110, 224, 127, 95, 215, 142, 96, 157, 112, 226, 61, 40, 46, 250, 4, 72, 13, 89, 106,
+        86, 241, 129, 13, 32, 160, 80, 110, 202, 30, 52, 208, 119, 151, 174, 151, 218, 206, 182,
+        130, 73, 169, 80, 228, 126, 68, 200, 70, 230, 37, 143, 102, 5, 95, 134, 93, 246, 108, 116,
+        29, 112, 113, 212, 99, 8, 172, 172, 24, 72, 25, 200, 242, 19, 8, 43, 229, 215, 238, 12,
+        119, 41, 191, 2, 153, 60, 251, 145, 17, 163, 156, 33, 0, 180, 126, 227, 221, 156, 69, 210,
+        182, 106, 113, 161, 43, 249, 224, 46, 198, 124, 114, 127, 145, 248, 135, 248, 76, 183, 159,
+        75, 112, 95, 158, 214, 113, 157, 53, 188, 173, 168, 21, 7, 21, 190, 138, 7, 224, 152, 70,
+        213, 24, 193, 6, 81, 228, 238, 122, 217, 172, 146, 100, 209, 222, 140, 45, 30, 133, 199,
+        67, 13, 46, 121, 85, 251, 189, 60, 220, 24, 178, 1, 126, 101, 61, 183, 109, 197, 30, 38,
+        48, 123, 142, 202, 99, 182, 207, 101, 106, 252, 173, 8, 233, 108, 32, 119, 163, 230, 7, 74,
+        118, 238, 167, 25, 242, 105, 210, 40, 1, 74, 92, 164, 57, 220, 200, 43, 232, 4, 30, 193,
+        225, 240, 5, 244, 112, 26, 194, 157, 76, 187, 216, 231, 67, 242, 16, 223, 91, 151, 160,
+        109, 31, 75, 249, 110, 219, 40, 53, 50, 130, 36, 23, 110,
+    ];
+
+    let key_input = include_str!("draft-bre-openpgp-samples-00/bob.sec.asc");
+    let (decrypt_key, _headers) = SignedSecretKey::from_string(key_input).unwrap();
+
+    let message = Message::from_bytes(bad_input).unwrap();
+
+    let res = message
+        .decrypt(&Password::empty(), &decrypt_key)
+        .err()
+        .unwrap();
+
+    // Expected result: `Error::MdcError` wrapped in `io::Error::other`
+    assert_eq!(
+        res.to_string(),
+        "IO error: Modification Detection Code error"
+    );
+}
+
+#[test]
+fn signed_public_key_details_write_len_expect() {
+    use pgp::ser::Serialize;
+
+    let bad_input =
+        std::fs::read_to_string("tests/unit-tests/signed_public_key_details_write_len_expect.asc")
+            .unwrap();
+    let res = pgp::composed::SignedPublicKey::from_armor_single(bad_input.as_bytes());
+
+    match res {
+        Ok((pubkey, _)) => {
+            // on affected versions:
+            // crash due to expect()
+            // `signature size: TryFromIntError(())`
+            let _ = pubkey.details.write_len();
+
+            unreachable!("This should not be reached");
+        }
+        Err(e) => {
+            assert!(e.to_string().contains("Inconsistent subpacket length"));
+        }
+    }
+}
+
+#[test]
+fn signed_public_key_subkey_write_len_expect() {
+    use pgp::ser::Serialize;
+
+    let bad_input =
+        std::fs::read_to_string("tests/unit-tests/signed_public_key_subkey_write_len_expect.asc")
+            .unwrap();
+    let res = pgp::composed::SignedPublicKey::from_armor_single(bad_input.as_bytes());
+
+    match res {
+        Ok((pubkey, _)) => {
+            for signedsubkey in pubkey.public_subkeys {
+                // on affected versions:
+                // crash due to expect()
+                // `signature size: TryFromIntError(())`
+                let _ = signedsubkey.write_len();
+            }
+
+            unreachable!("This should not be reached");
+        }
+        Err(e) => {
+            assert!(e.to_string().contains("Inconsistent subpacket length"));
+        }
+    }
 }

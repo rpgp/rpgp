@@ -17,12 +17,12 @@ use crate::{
         public_key::PublicKeyAlgorithm,
         sym::SymmetricKeyAlgorithm,
     },
-    errors::{bail, ensure, ensure_eq, unimplemented_err, unsupported_err, Result},
+    errors::{Result, bail, ensure, ensure_eq, unimplemented_err, unsupported_err},
     line_writer::LineBreak,
     normalize_lines::NormalizedReader,
     packet::{
-        signature::SignatureConfig, PacketHeader, PacketTrait, SignatureVersionSpecific, Subpacket,
-        SubpacketData,
+        PacketHeader, PacketTrait, SignatureVersionSpecific, Subpacket, SubpacketData,
+        signature::SignatureConfig,
     },
     parsing::BufParsing,
     parsing_reader::BufReadParsing,
@@ -408,8 +408,8 @@ impl Signature {
     /// Version 6 signatures and version 6 keys are strongly linked:
     /// - only a v6 key may produce a v6 signature
     /// - a v6 key may only produce v6 signatures
-    fn check_signature_key_version_alignment(
-        key: &impl KeyDetails,
+    pub(crate) fn check_signature_key_version_alignment<K: KeyDetails + ?Sized>(
+        key: &K,
         config: &SignatureConfig,
     ) -> Result<()> {
         // Every signature made by a version 6 key MUST be a version 6 signature.
@@ -436,11 +436,11 @@ impl Signature {
     /// (in particular, if it's allowed in combination with the public key algorithm).
     pub(crate) fn check_signature_hash_strength(config: &SignatureConfig) -> Result<()> {
         if config.pub_alg.is_pqc() {
-            // For all signature algorithms in draft-ietf-openpgp-pqc-10,
+            // For all signature algorithms in RFC 9980,
             // hash digest sizes of at least 256 bits are required:
             //
-            // https://www.ietf.org/archive/id/draft-ietf-openpgp-pqc-10.html#name-signature-packet-tag-2
-            // https://www.ietf.org/archive/id/draft-ietf-openpgp-pqc-10.html#name-signature-packet-tag-2-2
+            // https://www.rfc-editor.org/info/rfc9980/#name-signature-packet-packet-typ
+            // https://www.rfc-editor.org/info/rfc9980/#name-signature-packet-packet-type
 
             let Some(digest_size) = config.hash_alg.digest_size() else {
                 bail!("Illegal hash_alg setting {}", config.hash_alg);
@@ -456,7 +456,7 @@ impl Signature {
         Ok(())
     }
 
-    /// Verify this signature.
+    /// Verify this data signature.
     pub fn verify<R>(&self, key: &impl VerifyingKey, data: R) -> Result<()>
     where
         R: Read,
@@ -469,6 +469,11 @@ impl Signature {
         else {
             unsupported_err!("signature version {:?}", self.version());
         };
+
+        ensure!(
+            [SignatureType::Binary, SignatureType::Text].contains(&config.typ),
+            format!("verify: unacceptable signature type {:?}", config.typ)
+        );
 
         Self::check_signature_key_version_alignment(&key, config)?;
         Self::check_signature_hash_strength(config)?;
@@ -520,14 +525,21 @@ impl Signature {
         // high 16 bits in the signature packet, even though RFC 9580 doesn't strictly require this)
         ensure_eq!(
             signed_hash_value,
-            &hash[0..2],
+            hash.get(0..2).unwrap_or_default(),
             "signature: invalid signed hash value"
         );
 
         key.verify(config.hash_alg, hash, signature)
     }
 
-    /// Verifies a certification signature type (for self-signatures).
+    /// Verifies a certification signature or certification revocation signature (for self-signatures).
+    ///
+    /// Allowed signature types are:
+    /// - Generic Certification Signature (Type ID 0x10)
+    /// - Persona Certification Signature (Type ID 0x11)
+    /// - Casual Certification Signature (Type ID 0x12)
+    /// - Positive Certification Signature (Type ID 0x13)
+    /// - Certification Revocation Signature (Type ID 0x30)
     pub fn verify_certification<V>(&self, key: &V, tag: Tag, id: &impl Serialize) -> Result<()>
     where
         V: VerifyingKey + Serialize,
@@ -535,7 +547,14 @@ impl Signature {
         self.verify_third_party_certification(&key, &key, tag, id)
     }
 
-    /// Verifies a certification signature type (for third-party signatures).
+    /// Verifies a (possibly third-party) certification signature or certification revocation signature.
+    ///
+    /// Allowed signature types are:
+    /// - Generic Certification Signature (Type ID 0x10)
+    /// - Persona Certification Signature (Type ID 0x11)
+    /// - Casual Certification Signature (Type ID 0x12)
+    /// - Positive Certification Signature (Type ID 0x13)
+    /// - Certification Revocation Signature (Type ID 0x30)
     pub fn verify_third_party_certification<V, K>(
         &self,
         signee: &K,
@@ -557,6 +576,18 @@ impl Signature {
         };
         let key_id = signee.legacy_key_id();
         debug!("verifying certification {key_id:?} {self:#?}");
+
+        ensure!(
+            matches!(
+                config.typ,
+                SignatureType::CertGeneric
+                    | SignatureType::CertPersona
+                    | SignatureType::CertCasual
+                    | SignatureType::CertPositive
+                    | SignatureType::CertRevocation
+            ),
+            "Expected certification signature or certificate revocation signature"
+        );
 
         Self::check_signature_key_version_alignment(&signer, config)?;
         Self::check_signature_hash_strength(config)?;
@@ -617,18 +648,20 @@ impl Signature {
         let hash = &hasher.finalize()[..];
         ensure_eq!(
             signed_hash_value,
-            &hash[0..2],
+            hash.get(0..2).unwrap_or_default(),
             "certification: invalid signed hash value"
         );
 
         signer.verify(config.hash_alg, hash, signature)
     }
 
-    /// Verifies a subkey binding (which binds a subkey to the primary key).
+    /// Verifies a subkey binding (which binds a subkey to the primary key) or subkey revocation signature.
     ///
     /// The primary key is expected as `signer`, the subkey as `signee`.
     ///
-    /// "Subkey Binding Signature (type ID 0x18)"
+    /// Allowed signature types are:
+    /// - Subkey Binding Signature (type ID 0x18)
+    /// - Subkey Revocation Signature (Type ID 0x28)
     pub fn verify_subkey_binding<V, K>(&self, signer: &V, signee: &K) -> Result<()>
     where
         V: VerifyingKey + Serialize,
@@ -644,6 +677,14 @@ impl Signature {
         else {
             unsupported_err!("signature version {:?}", self.version());
         };
+
+        ensure!(
+            matches!(
+                config.typ,
+                SignatureType::SubkeyBinding | SignatureType::SubkeyRevocation
+            ),
+            "Expected subkey binding or revocation signature"
+        );
 
         Self::check_signature_key_version_alignment(&signer, config)?;
         Self::check_signature_hash_strength(config)?;
@@ -663,7 +704,7 @@ impl Signature {
         let hash = &hasher.finalize()[..];
         ensure_eq!(
             signed_hash_value,
-            &hash[0..2],
+            hash.get(0..2).unwrap_or_default(),
             "subkey binding: invalid signed hash value"
         );
 
@@ -674,7 +715,8 @@ impl Signature {
     ///
     /// The subkey is expected as `signer`, the primary key as `signee`.
     ///
-    /// "Primary Key Binding Signature (type ID 0x19)"
+    /// Allowed signature types are:
+    /// - Primary Key Binding Signature (type ID 0x19)
     pub fn verify_primary_key_binding<V, K>(&self, signer: &V, signee: &K) -> Result<()>
     where
         V: VerifyingKey + Serialize,
@@ -690,6 +732,12 @@ impl Signature {
         else {
             unsupported_err!("signature version {:?}", self.version());
         };
+
+        ensure_eq!(
+            config.typ,
+            SignatureType::KeyBinding,
+            "Expected primary key binding signature"
+        );
 
         Self::check_signature_key_version_alignment(&signer, config)?;
         Self::check_signature_hash_strength(config)?;
@@ -709,7 +757,7 @@ impl Signature {
         let hash = &hasher.finalize()[..];
         ensure_eq!(
             signed_hash_value,
-            &hash[0..2],
+            hash.get(0..2).unwrap_or_default(),
             "key binding: invalid signed hash value"
         );
 
@@ -724,7 +772,11 @@ impl Signature {
         self.verify_key_third_party(key, key)
     }
 
-    /// Verifies a third-party direct key signature or a revocation.
+    /// Verifies a (possibly third-party) direct key signature or a revocation.
+    ///
+    /// Allowed signature types are:
+    /// - Direct Key Signature (Type ID 0x1F)
+    /// - Key Revocation Signature (Type ID 0x20)
     pub fn verify_key_third_party<V, K>(&self, signee: &K, signer: &V) -> Result<()>
     where
         V: VerifyingKey + Serialize,
@@ -740,6 +792,14 @@ impl Signature {
         else {
             unsupported_err!("signature version {:?}", self.version());
         };
+        ensure!(
+            matches!(
+                config.typ,
+                SignatureType::Key | SignatureType::KeyRevocation
+            ),
+            "Expected direct key signature or key revocation signature"
+        );
+
         Self::check_signature_key_version_alignment(&signer, config)?;
         Self::check_signature_hash_strength(config)?;
 
@@ -763,7 +823,7 @@ impl Signature {
         let hash = &hasher.finalize()[..];
         ensure_eq!(
             signed_hash_value,
-            &hash[0..2],
+            hash.get(0..2).unwrap_or_default(),
             "key: invalid signed hash value"
         );
 
@@ -1268,10 +1328,20 @@ impl KeyFlags {
     pub fn set_authentication(&mut self, val: bool) {
         self.known.set_authentication(val);
     }
+    #[cfg(feature = "draft-wussler-openpgp-forwarding")]
+    pub fn set_draft_decrypt_forwarded(&mut self, val: bool) {
+        self.known.set_draft_decrypt_forwarded(val);
+    }
     pub fn set_group(&mut self, val: bool) {
         self.known.set_group(val);
     }
 
+    /// Sets reserved flag 0x0004 also known as ADSK flag.
+    ///
+    /// It is a reserved flag also known as ADSK flag
+    /// since GnuPG 2.4.1 uses it to support
+    /// proprietary Additional Decryption SubKey feature:
+    /// <https://www.gnupg.org/blog/20230321-adsk.html>
     pub fn set_adsk(&mut self, val: bool) {
         self.known.set_adsk(val);
     }
@@ -1315,6 +1385,14 @@ impl KeyFlags {
         self.known.group()
     }
 
+    /// Returns the value of Reserved (ADSK) flag.
+    ///
+    /// RFC 9580 describes this flag as "Reserved (ADSK)" in
+    /// <https://www.rfc-editor.org/rfc/rfc9580.html#name-key-flags>
+    ///
+    /// GnuPG 2.4.1 uses this reserved flag to support
+    /// proprietary Additional Decryption SubKey feature:
+    /// <https://www.gnupg.org/blog/20230321-adsk.html>
     pub fn adsk(&self) -> bool {
         self.known.adsk()
     }
@@ -1366,7 +1444,7 @@ impl Serialize for KeyFlags {
 ///
 /// Ref <https://www.rfc-editor.org/rfc/rfc9580.html#name-key-flags>
 #[bitfield(u16, order = lsb)]
-#[derive(PartialEq, Eq, Copy, Clone)]
+#[derive(PartialEq, Eq)]
 pub struct KnownKeyFlags {
     #[bits(1)]
     certify: bool,
@@ -1386,6 +1464,15 @@ pub struct KnownKeyFlags {
     group: bool,
     #[bits(2)]
     _padding1: u8,
+
+    /// Non-standard Additional Decryption SubKey flag
+    ///
+    /// It is described as "Reserved (ADSK)" in
+    /// <https://www.rfc-editor.org/rfc/rfc9580.html#name-key-flags>
+    ///
+    /// GnuPG 2.4.1 uses this reserved flag to support
+    /// proprietary Additional Decryption SubKey feature:
+    /// <https://www.gnupg.org/blog/20230321-adsk.html>
     #[bits(1)]
     adsk: bool,
     #[bits(1)]
@@ -1425,14 +1512,14 @@ impl Default for Features {
 
 impl From<&[u8]> for Features {
     fn from(value: &[u8]) -> Self {
-        match value.len() {
-            0 => Self {
+        match value.split_first() {
+            None => Self {
                 first: None,
                 rest: vec![],
             },
-            _ => Self {
-                first: Some(KnownFeatures(value[0])),
-                rest: value[1..].to_vec(),
+            Some((&first, rest)) => Self {
+                first: Some(KnownFeatures(first)),
+                rest: rest.to_vec(),
             },
         }
     }
@@ -1520,7 +1607,7 @@ impl Serialize for Features {
 ///
 /// Ref <https://www.rfc-editor.org/rfc/rfc9580.html#name-features>
 #[bitfield(u8)]
-#[derive(PartialEq, Eq, Copy, Clone)]
+#[derive(PartialEq, Eq)]
 pub struct KnownFeatures {
     /// Support for "Version 1 Symmetrically Encrypted and Integrity Protected Data packet"
     #[bits(1)]

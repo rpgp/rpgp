@@ -3,10 +3,10 @@ use std::io::{BufRead, BufReader, Read};
 use crate::{
     armor::{self, BlockType, Dearmor, DearmorOptions},
     composed::{
-        cleartext::CleartextSignedMessage, Deserializable, DetachedSignature, Message,
-        SignedPublicKey, SignedSecretKey,
+        Deserializable, DetachedSignature, Message, SignedPublicKey, SignedSecretKey,
+        cleartext::CleartextSignedMessage,
     },
-    errors::{ensure, unimplemented_err, Result},
+    errors::{Result, ensure, unimplemented_err},
 };
 
 /// A flexible representation of armored OpenPGP data.

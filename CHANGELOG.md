@@ -2,6 +2,98 @@
 
 All notable changes to rpgp will be documented in this file.
 
+## [0.21.1](https://github.com/rpgp/rpgp/compare/v0.21.0..0.21.1) - 2026-11-11
+
+### 🐛 Bug Fixes
+
+- The proptest prelude::* brought in Rng from rand 0.10, that shadowed the rand 0.8 stuff ([#882](https://github.com/rpgp/rpgp/issues/882)) - ([358373c](https://github.com/rpgp/rpgp/commit/358373cb51e86f8daab12bcf06abfccd6c45db8c))
+- Check signature type for data signatures - ([cc11d76](https://github.com/rpgp/rpgp/commit/cc11d76f24e47af39ec1c45e44a52e5945f4930e))
+- Text mode hashing normalization ([#873](https://github.com/rpgp/rpgp/issues/873)) - ([7f9b04a](https://github.com/rpgp/rpgp/commit/7f9b04ae7c223b0ddb83bafa65fb52473c924a82))
+
+### 🚜 Refactor
+
+- Avoid slice indexing in general ([#872](https://github.com/rpgp/rpgp/issues/872)) - ([33445c4](https://github.com/rpgp/rpgp/commit/33445c4f143b12a17c562ebbe21ebd65bb6269a7))
+
+### 📚 Documentation
+
+- Add comment about manual zeroization - ([136e5c8](https://github.com/rpgp/rpgp/commit/136e5c883096425e64a7ca604568ae7fef7d92f0))
+
+### ⚙️ Miscellaneous Tasks
+
+- Ignore RUSTSEC-2026-0387 - ([ab551db](https://github.com/rpgp/rpgp/commit/ab551db41f034bf34ad889bfa4b120e89881a38b))
+- Additional "to_write" cleanup - ([363b985](https://github.com/rpgp/rpgp/commit/363b9854aa0a17a1d8ade6be4dd92e4d8e3d0bda))
+
+## [0.21.0](https://github.com/rpgp/rpgp/compare/v0.20.0..0.21.0) - 2026-10-03
+
+### ⛰️  Features
+
+- [**breaking**] Update pqc references to the now published RFC 9980 ([#825](https://github.com/rpgp/rpgp/issues/825)) - ([fdea8f8](https://github.com/rpgp/rpgp/commit/fdea8f8b84a25d1f740cb6698f85a6f224cea7a5))
+- Optionally parse certs with non-canonical MPIs in embedded signatures ([#854](https://github.com/rpgp/rpgp/issues/854)) - ([c90a46b](https://github.com/rpgp/rpgp/commit/c90a46b8d3c015c9222100a71b0baf1e355a51ac))
+
+### 🐛 Bug Fixes
+
+- [**breaking**] Don't panic on short x25519 session key - ([e007cb7](https://github.com/rpgp/rpgp/commit/e007cb77ad4195c1aa5acdfd78aa5ce6d44ec5cd))
+- Reject nested embedded signature subpackets ([#852](https://github.com/rpgp/rpgp/issues/852)) - ([56420ba](https://github.com/rpgp/rpgp/commit/56420ba137bcc69eed2af6691405fc181b45e12a))
+- Zeroize in secret key unlocking ([#856](https://github.com/rpgp/rpgp/issues/856)) - ([72a4ce9](https://github.com/rpgp/rpgp/commit/72a4ce9cc2d59780898d84e35e7e47381ad93db9))
+
+### 📚 Documentation
+
+- More documentation for Message ([#808](https://github.com/rpgp/rpgp/issues/808)) - ([3cda138](https://github.com/rpgp/rpgp/commit/3cda13893a2fb1471c21a8355111b27765f333db))
+
+### ⚙️ Miscellaneous Tasks
+
+- Drop the asm feature for sha1 ([#814](https://github.com/rpgp/rpgp/issues/814)) - ([e2721b0](https://github.com/rpgp/rpgp/commit/e2721b090796e8f9134771f806ed9a1de2ad9d18))
+- Update nightly Rust and apply new clippy fixes - ([819c8dc](https://github.com/rpgp/rpgp/commit/819c8dce175925050e2ce1ee6676a49d335547a8))
+- Upgrade crossbeam-epoch to 0.9.20 to fix RUSTSEC-2026-0204 ([#826](https://github.com/rpgp/rpgp/issues/826)) - ([4e6848d](https://github.com/rpgp/rpgp/commit/4e6848dc6d8bf79c401de5dc2a55d675b1e622ca))
+- Upgrade spin to 0.9.9 (from yanked version) - ([82aae1f](https://github.com/rpgp/rpgp/commit/82aae1f2eb84b19f5f76edc024ef2ca62cb12283))
+- [**breaking**] Drop the unused MAX_BUFFER_SIZE const - ([37d728c](https://github.com/rpgp/rpgp/commit/37d728c53267361d9da49f717d893154d2f97f3e))
+- Bump rust toolchain for "cross" to 1.91 ([#853](https://github.com/rpgp/rpgp/issues/853)) - ([d19c915](https://github.com/rpgp/rpgp/commit/d19c915cf67c3eccbf4544a6dd47acfde5a5f031))
+
+## [0.20.0](https://github.com/rpgp/rpgp/compare/v0.19.0..0.20.0) - 2026-06-23
+
+### ⛰️  Features
+
+- Derive Ord for Timestamp ([#738](https://github.com/rpgp/rpgp/issues/738)) - ([12e61b3](https://github.com/rpgp/rpgp/commit/12e61b359cf184bc657e9a464ba628cae6dc93f8))
+- Implement more functionality from draft-wussler-openpgp-forwarding ([#723](https://github.com/rpgp/rpgp/issues/723)) - ([47a0ce2](https://github.com/rpgp/rpgp/commit/47a0ce2b548a429e43ad19fb263365bdd58c5c22))
+- [**breaking**] By default, MDC-check first when decrypting SEIPDv1; allow optional streaming ([#662](https://github.com/rpgp/rpgp/issues/662)) - ([8e0ef98](https://github.com/rpgp/rpgp/commit/8e0ef9857b7cbc101c241701d70a8dbc99a6860f))
+- Handling of ECDSA/EdDSA secret key packets with unknown curve ([#796](https://github.com/rpgp/rpgp/issues/796)) - ([1e3a886](https://github.com/rpgp/rpgp/commit/1e3a8869bcfc637e6254350547d17a143601ee45))
+
+### 🐛 Bug Fixes
+
+- Abort on all-zero x25519 shared secret - ([35e98dd](https://github.com/rpgp/rpgp/commit/35e98dde86d09421a5bb9eaa2077a6160f4639e8))
+- Don't panic in legacy_key_id() for v2/3 keys with very short RSA modulus ([#760](https://github.com/rpgp/rpgp/issues/760)) - ([970b18f](https://github.com/rpgp/rpgp/commit/970b18f700d07294cbd47447a3d8ec1ba119b6fb))
+- Improve draft-forwarding implementation - ([e0910fe](https://github.com/rpgp/rpgp/commit/e0910fe34b8731c5a98ec504adeee4f278f261e7))
+- Catch underflow in a controlled manner - ([c33f55b](https://github.com/rpgp/rpgp/commit/c33f55b38178a8536adca1219eb76b4f33a689ac))
+- Subpacket length handling ([#764](https://github.com/rpgp/rpgp/issues/764)) - ([c9b0955](https://github.com/rpgp/rpgp/commit/c9b0955fc85f3e05dfe1d36cf1ae50f9921f890f))
+- Timestamp::now() panics in WASM ([#784](https://github.com/rpgp/rpgp/issues/784)) - ([a4dafc8](https://github.com/rpgp/rpgp/commit/a4dafc8f51988494a299ebbfbd941f72d285515e))
+- Allow verifying signatures over empty payload - ([010a2df](https://github.com/rpgp/rpgp/commit/010a2df59862b177378c2c1bad2f1c420b2c96ef))
+
+### 🚜 Refactor
+
+- Replace `regex` with `memchr` for newline normalization ([#744](https://github.com/rpgp/rpgp/issues/744)) - ([0800991](https://github.com/rpgp/rpgp/commit/0800991619a0cb8649931ed072292d0a270fd4e8))
+- Replace try_key! macro with plain functions - ([a162c07](https://github.com/rpgp/rpgp/commit/a162c07cf9e99687c9cab2c9d8dbba13d6d9f68c))
+
+### 📚 Documentation
+
+- Add GpgFrontend to notable users and libraries ([#769](https://github.com/rpgp/rpgp/issues/769)) - ([2a943ae](https://github.com/rpgp/rpgp/commit/2a943ae9c55e470df51924f56ce3ff3b9619360f))
+- Document what ADSK in key flags means - ([2df698c](https://github.com/rpgp/rpgp/commit/2df698c8c1d3f0f9714000cd503998dadc3aa7ab))
+
+### 🧪 Testing
+
+- Don't run a test by default that requires "tests/tests" ([#748](https://github.com/rpgp/rpgp/issues/748)) - ([02d1536](https://github.com/rpgp/rpgp/commit/02d1536f096233829112065e6e7a2bded62c349a))
+- Dearmorer gets confused (in debug builds) - ([747dd37](https://github.com/rpgp/rpgp/commit/747dd3755c1af447e72ddca0e5c2631297690f4c))
+- Parse incomplete armored data ([#765](https://github.com/rpgp/rpgp/issues/765)) - ([5007673](https://github.com/rpgp/rpgp/commit/5007673bc58cdc939500d46785fa455a0bf1e0d8))
+- Add unit test for #146 ([#766](https://github.com/rpgp/rpgp/issues/766)) - ([a8a0790](https://github.com/rpgp/rpgp/commit/a8a07900acd87fa85c6473a38ca4531acac0c2df))
+
+### ⚙️ Miscellaneous Tasks
+
+- Bump dependencies ([#726](https://github.com/rpgp/rpgp/issues/726)) - ([72ffa1c](https://github.com/rpgp/rpgp/commit/72ffa1c51419d663da76e90f59c01430fd61ab3c))
+- Disable default `num_enum` features - ([6cb96e1](https://github.com/rpgp/rpgp/commit/6cb96e15fce8b05c7364eadcd9f24e6dc2bbd93e))
+
+### Api
+
+- [**breaking**] Mark legacy ECC curves as such - ([a888a7f](https://github.com/rpgp/rpgp/commit/a888a7fecf3f20f85cb01f37837c371c48370120))
+
 ## [0.19.0](https://github.com/rpgp/rpgp/compare/v0.18.0..0.19.0) - 2026-02-02
 
 ### ⛰️  Features

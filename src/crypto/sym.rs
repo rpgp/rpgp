@@ -3,8 +3,8 @@ use blowfish::Blowfish;
 use camellia::{Camellia128, Camellia192, Camellia256};
 use cast5::Cast5;
 use cfb_mode::{
-    cipher::{AsyncStreamCipher, KeyIvInit},
     BufEncryptor, Decryptor, Encryptor,
+    cipher::{AsyncStreamCipher, KeyIvInit},
 };
 use cipher::{BlockCipher, BlockDecrypt, BlockEncryptMut};
 use des::TdesEde3;
@@ -17,7 +17,8 @@ use zeroize::Zeroizing;
 
 use crate::{
     composed::RawSessionKey,
-    errors::{bail, unimplemented_err, Result},
+    errors::{Result, bail, unimplemented_err},
+    types::Seipdv1ReadMode,
 };
 
 mod decryptor;
@@ -93,7 +94,10 @@ where
     mode.encrypt(prefix);
 
     // resync
-    mode = BufEncryptor::<MODE>::new_from_slices(key, &prefix[2..])?;
+    let resync_iv = prefix
+        .get(2..)
+        .ok_or(crate::errors::Error::CfbInvalidKeyIvLength)?;
+    mode = BufEncryptor::<MODE>::new_from_slices(key, resync_iv)?;
     mode.encrypt(data);
 
     Ok(())
@@ -445,16 +449,19 @@ impl SymmetricKeyAlgorithm {
         let prefix_len = bs + 2;
         let plaintext_len = plaintext.len();
 
-        let mut ciphertext = vec![0u8; prefix_len + plaintext_len];
+        let mut ciphertext = Vec::with_capacity(prefix_len + plaintext_len);
         // prefix
-        rng.fill_bytes(&mut ciphertext[..bs]);
+        ciphertext.resize(bs, 0);
+        rng.fill_bytes(&mut ciphertext);
 
         // add quick check
-        ciphertext[bs] = ciphertext[bs - 2];
-        ciphertext[bs + 1] = ciphertext[bs - 1];
+        let Some(&quick_check) = ciphertext.last_chunk::<2>() else {
+            bail!("block size {} is too small", bs);
+        };
+        ciphertext.extend_from_slice(&quick_check);
 
         // plaintext
-        ciphertext[prefix_len..].copy_from_slice(plaintext);
+        ciphertext.extend_from_slice(plaintext);
 
         self.encrypt_with_iv_resync(key, &iv_vec, &mut ciphertext)?;
 
@@ -480,23 +487,25 @@ impl SymmetricKeyAlgorithm {
         let prefix_len = bs + 2;
         let plaintext_len = plaintext.len();
 
-        let mut ciphertext = vec![0u8; prefix_len + plaintext_len + mdc_len];
+        let mut ciphertext = Vec::with_capacity(prefix_len + plaintext_len + mdc_len);
 
         // prefix
-        rng.fill_bytes(&mut ciphertext[..bs]);
+        ciphertext.resize(bs, 0);
+        rng.fill_bytes(&mut ciphertext);
 
         // add quick check
-        ciphertext[bs] = ciphertext[bs - 2];
-        ciphertext[bs + 1] = ciphertext[bs - 1];
+        let Some(&quick_check) = ciphertext.last_chunk::<2>() else {
+            bail!("block size {} is too small", bs);
+        };
+        ciphertext.extend_from_slice(&quick_check);
 
         // plaintext
-        ciphertext[prefix_len..(prefix_len + plaintext_len)].copy_from_slice(plaintext);
+        ciphertext.extend_from_slice(plaintext);
         // mdc header
-        ciphertext[prefix_len + plaintext_len] = 0xD3;
-        ciphertext[prefix_len + plaintext_len + 1] = 0x14;
+        ciphertext.extend_from_slice(&[0xD3, 0x14]);
         // mdc body
-        let checksum = &Sha1::digest(&ciphertext[..(prefix_len + plaintext_len + 2)])[..20];
-        ciphertext[(prefix_len + plaintext_len + 2)..].copy_from_slice(checksum);
+        let checksum = Sha1::digest(&ciphertext);
+        ciphertext.extend_from_slice(&checksum);
 
         // IV is all zeroes
         let iv_vec = vec![0u8; self.block_size()];
@@ -537,13 +546,14 @@ impl SymmetricKeyAlgorithm {
     /// Protected decryption stream
     pub fn stream_decryptor_protected<R>(
         self,
+        seipdv1_read_mode: Seipdv1ReadMode,
         key: &[u8],
         ciphertext: R,
     ) -> Result<StreamDecryptor<R>>
     where
         R: std::io::BufRead,
     {
-        StreamDecryptor::new(self, true, key, ciphertext)
+        StreamDecryptor::new(self, true, seipdv1_read_mode, key, ciphertext)
     }
 
     /// Unprotected decryption stream
@@ -555,7 +565,7 @@ impl SymmetricKeyAlgorithm {
     where
         R: std::io::BufRead,
     {
-        StreamDecryptor::new(self, false, key, ciphertext)
+        StreamDecryptor::new(self, false, Seipdv1ReadMode::Streaming, key, ciphertext)
     }
 
     /// Encrypt the data using CFB mode, without padding. Overwrites the input.
@@ -823,7 +833,7 @@ mod tests {
                 const MAX_SIZE: usize = 2048;
 
                 // Protected
-                for i in 1..MAX_SIZE {
+                for i in (1..MAX_SIZE).chain([10_000, 100_000, 1_000_000]) {
                     info!("Size {}", i);
                     let mut data = vec![0u8; i];
                     data_rng.fill(&mut data[..]);
@@ -860,11 +870,38 @@ mod tests {
                         assert_eq!(data, plaintext, "decrypt failed");
                     }
                     {
-                        info!("decrypt streaming");
+                        info!("pre-buffered streaming decryptor");
+                        let ciphertext = ciphertext.clone();
                         dbg!(ciphertext.len(), $alg.cfb_prefix_size());
                         let mut input = std::io::Cursor::new(&ciphertext);
-                        let mut decryptor =
-                            $alg.stream_decryptor_protected(&key, &mut input).unwrap();
+                        let mut decryptor = $alg
+                            .stream_decryptor_protected(
+                                Seipdv1ReadMode::CheckFirst {
+                                    max_message_size: 2_000_000,
+                                },
+                                &key,
+                                &mut input,
+                            )
+                            .unwrap();
+                        let mut plaintext = Vec::new();
+                        decryptor.read_to_end(&mut plaintext).unwrap();
+                        assert_eq!(
+                            hex::encode(&data),
+                            hex::encode(&plaintext),
+                            "stream decrypt failed"
+                        );
+                    }
+                    {
+                        info!("decrypt unauthenticated streaming");
+                        dbg!(ciphertext.len(), $alg.cfb_prefix_size());
+                        let mut input = std::io::Cursor::new(&ciphertext);
+                        let mut decryptor = $alg
+                            .stream_decryptor_protected(
+                                Seipdv1ReadMode::Streaming,
+                                &key,
+                                &mut input,
+                            )
+                            .unwrap();
                         let mut plaintext = Vec::new();
                         decryptor.read_to_end(&mut plaintext).unwrap();
                         assert_eq!(
@@ -940,12 +977,16 @@ mod tests {
         let key: [u8; 0] = [];
         let mut prefix: [u8; 0] = [];
         let mut cipher_text: [u8; 0] = [];
-        assert!(SymmetricKeyAlgorithm::AES128
-            .decrypt(&key, &mut prefix, &mut cipher_text)
-            .is_err());
+        assert!(
+            SymmetricKeyAlgorithm::AES128
+                .decrypt(&key, &mut prefix, &mut cipher_text)
+                .is_err()
+        );
     }
 
     use rand::RngCore;
+
+    use crate::types::Seipdv1ReadMode;
 
     #[ignore]
     #[test]
@@ -974,7 +1015,7 @@ mod tests {
         let now = Instant::now();
 
         let mut decryptor = SymmetricKeyAlgorithm::AES256
-            .stream_decryptor_protected(&key, &output[..])
+            .stream_decryptor_protected(Seipdv1ReadMode::default(), &key, &output[..])
             .unwrap();
         let mut res = Vec::with_capacity(SIZE);
         decryptor.read_to_end(&mut res).unwrap();

@@ -1,12 +1,12 @@
 use std::marker::PhantomData;
 
-use digest::{typenum::Unsigned, OutputSizeUser};
+use digest::{OutputSizeUser, typenum::Unsigned};
 use rsa::{
-    pkcs1v15::{self, Signature},
     RsaPublicKey,
+    pkcs1v15::{self, Signature},
 };
 use sha2::Digest;
-use signature::{hazmat::PrehashSigner, Keypair, SignatureEncoding};
+use signature::{Keypair, SignatureEncoding, hazmat::PrehashSigner};
 
 use crate::{
     adapter::PublicKey as HPublicKey,
@@ -14,7 +14,7 @@ use crate::{
         hash::{HashAlgorithm, KnownDigest},
         public_key::PublicKeyAlgorithm,
     },
-    errors::{bail, Result},
+    errors::{Result, bail},
     packet::{PubKeyInner, PublicKey},
     types::{
         Fingerprint, KeyDetails, KeyId, KeyVersion, Mpi, Password, PublicParams, RsaPublicParams,

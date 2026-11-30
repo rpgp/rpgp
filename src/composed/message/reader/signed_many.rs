@@ -6,11 +6,11 @@ use log::debug;
 use super::PacketBodyReader;
 use crate::{
     composed::{Message, MessageReader, RingResult, TheRing},
-    errors::{bail, ensure_eq, Error, Result},
+    errors::{Error, Result, bail, ensure_eq},
     packet::{
         OpsVersionSpecific, Packet, PacketTrait, Signature, SignatureType, SignatureVersionSpecific,
     },
-    util::{fill_buffer_bytes, NormalizingHasher},
+    util::{NormalizingHasher, fill_buffer_bytes},
 };
 
 const BUFFER_SIZE: usize = 8 * 1024;
@@ -53,21 +53,21 @@ impl SignaturePacket {
             Self::Ops { signature } => {
                 let mut hasher = signature.hash_algorithm().new_hasher().ok();
 
-                if let Some(ref mut hasher) = hasher {
-                    if let OpsVersionSpecific::V6 { salt, .. } = signature.version_specific() {
-                        // Salt size must match the expected length for the hash algorithm that is used
-                        //
-                        // See: https://www.rfc-editor.org/rfc/rfc9580.html#section-5.2.3-2.10.2.1.1
-                        ensure_eq!(
-                            signature.hash_algorithm().salt_len(),
-                            Some(salt.len()),
-                            "Illegal salt length {} for a V6 Signature using {:?}",
-                            salt.len(),
-                            signature.hash_algorithm(),
-                        );
+                if let Some(ref mut hasher) = hasher
+                    && let OpsVersionSpecific::V6 { salt, .. } = signature.version_specific()
+                {
+                    // Salt size must match the expected length for the hash algorithm that is used
+                    //
+                    // See: https://www.rfc-editor.org/rfc/rfc9580.html#section-5.2.3-2.10.2.1.1
+                    ensure_eq!(
+                        signature.hash_algorithm().salt_len(),
+                        Some(salt.len()),
+                        "Illegal salt length {} for a V6 Signature using {:?}",
+                        salt.len(),
+                        signature.hash_algorithm(),
+                    );
 
-                        hasher.update(salt.as_ref());
-                    }
+                    hasher.update(salt.as_ref());
                 }
                 hasher
             }
@@ -149,94 +149,94 @@ impl<'a> SignatureManyReader<'a> {
         })
     }
 
-    pub fn num_signatures(&self) -> usize {
+    pub fn num_signatures(&self) -> io::Result<usize> {
         match self {
-            Self::Init { packets, .. } => packets.len(),
-            Self::Body { packets, .. } => packets.len(),
-            Self::Done { hashes, .. } => hashes.len(),
-            Self::Error => panic!("SignatureOnePassManyReader errored"),
+            Self::Init { packets, .. } => Ok(packets.len()),
+            Self::Body { packets, .. } => Ok(packets.len()),
+            Self::Done { hashes, .. } => Ok(hashes.len()),
+            Self::Error => Err(io::Error::other("SignatureOnePassManyReader errored")),
         }
     }
 
-    pub fn num_one_pass_signatures(&self) -> usize {
+    pub fn num_one_pass_signatures(&self) -> io::Result<usize> {
         match self {
-            Self::Init { packets, .. } | Self::Body { packets, .. } => packets
+            Self::Init { packets, .. } | Self::Body { packets, .. } => Ok(packets
                 .iter()
                 .filter(|p| matches!(p, SignaturePacket::Ops { .. }))
-                .count(),
-            Self::Done { signatures, .. } => signatures
+                .count()),
+            Self::Done { signatures, .. } => Ok(signatures
                 .iter()
                 .filter(|p| matches!(p, FullSignaturePacket::Ops { .. }))
-                .count(),
-            Self::Error => panic!("SignatureOnePassManyReader errored"),
+                .count()),
+            Self::Error => Err(io::Error::other("SignatureOnePassManyReader errored")),
         }
     }
 
-    pub fn num_regular_signatures(&self) -> usize {
+    pub fn num_regular_signatures(&self) -> io::Result<usize> {
         match self {
-            Self::Init { packets, .. } | Self::Body { packets, .. } => packets
+            Self::Init { packets, .. } | Self::Body { packets, .. } => Ok(packets
                 .iter()
                 .filter(|p| matches!(p, SignaturePacket::Signature { .. }))
-                .count(),
-            Self::Done { signatures, .. } => signatures
+                .count()),
+            Self::Done { signatures, .. } => Ok(signatures
                 .iter()
                 .filter(|p| matches!(p, FullSignaturePacket::Signature { .. }))
-                .count(),
-            Self::Error => panic!("SignatureOnePassManyReader errored"),
+                .count()),
+            Self::Error => Err(io::Error::other("SignatureOnePassManyReader errored")),
         }
     }
 
-    pub fn hash(&self, index: usize) -> Option<&[u8]> {
+    pub fn hash(&self, index: usize) -> io::Result<Option<&[u8]>> {
         match self {
-            Self::Init { .. } => None,
-            Self::Body { .. } => None,
-            Self::Done { hashes, .. } => hashes.get(index).and_then(|h| h.as_deref()),
-            Self::Error => panic!("SignatureOnePassManyReader errored"),
+            Self::Init { .. } => Ok(None),
+            Self::Body { .. } => Ok(None),
+            Self::Done { hashes, .. } => Ok(hashes.get(index).and_then(|h| h.as_deref())),
+            Self::Error => Err(io::Error::other("SignatureOnePassManyReader errored")),
         }
     }
 
-    pub fn signature(&self, index: usize) -> Option<&Signature> {
+    pub fn signature(&self, index: usize) -> io::Result<Option<&Signature>> {
         match self {
-            Self::Init { .. } => None,
-            Self::Body { .. } => None,
-            Self::Done { signatures, .. } => signatures.get(index).map(|s| s.signature()),
-            Self::Error => panic!("SignatureOnePassManyReader errored"),
+            Self::Init { .. } => Ok(None),
+            Self::Body { .. } => Ok(None),
+            Self::Done { signatures, .. } => Ok(signatures.get(index).map(|s| s.signature())),
+            Self::Error => Err(io::Error::other("SignatureOnePassManyReader errored")),
         }
     }
 
-    pub fn signatures(&self) -> Option<&[FullSignaturePacket]> {
+    pub fn signatures(&self) -> io::Result<Option<&[FullSignaturePacket]>> {
         match self {
-            Self::Init { .. } => None,
-            Self::Body { .. } => None,
-            Self::Done { signatures, .. } => Some(signatures),
-            Self::Error => panic!("SignatureOnePassManyReader errored"),
+            Self::Init { .. } => Ok(None),
+            Self::Body { .. } => Ok(None),
+            Self::Done { signatures, .. } => Ok(Some(signatures)),
+            Self::Error => Err(io::Error::other("SignatureOnePassManyReader errored")),
         }
     }
 
-    pub fn get_ref(&self) -> &Message<'a> {
+    pub fn get_ref(&self) -> io::Result<&Message<'a>> {
         match self {
-            Self::Init { source, .. } => source,
-            Self::Body { source, .. } => source,
-            Self::Done { source, .. } => source,
-            Self::Error => panic!("SignatureOnePassManyReader errored"),
+            Self::Init { source, .. } => Ok(source),
+            Self::Body { source, .. } => Ok(source),
+            Self::Done { source, .. } => Ok(source),
+            Self::Error => Err(io::Error::other("SignatureOnePassManyReader errored")),
         }
     }
 
-    pub fn get_mut(&mut self) -> &mut Message<'a> {
+    pub fn get_mut(&mut self) -> io::Result<&mut Message<'a>> {
         match self {
-            Self::Init { source, .. } => source,
-            Self::Body { source, .. } => source,
-            Self::Done { source, .. } => source,
-            Self::Error => panic!("SignatureOnePassManyReader errored"),
+            Self::Init { source, .. } => Ok(source),
+            Self::Body { source, .. } => Ok(source),
+            Self::Done { source, .. } => Ok(source),
+            Self::Error => Err(io::Error::other("SignatureOnePassManyReader errored")),
         }
     }
 
-    pub fn into_inner(self) -> PacketBodyReader<MessageReader<'a>> {
+    pub fn into_inner(self) -> io::Result<PacketBodyReader<MessageReader<'a>>> {
         match self {
             Self::Init { source, .. } => source.into_inner(),
             Self::Body { source, .. } => source.into_inner(),
             Self::Done { source, .. } => source.into_inner(),
-            Self::Error => panic!("SignatureOnePassManyReader errored"),
+            Self::Error => Err(io::Error::other("SignatureOnePassManyReader errored")),
         }
     }
 
@@ -256,15 +256,11 @@ impl<'a> SignatureManyReader<'a> {
                     let mut buffer = BytesMut::with_capacity(BUFFER_SIZE);
                     let read = fill_buffer_bytes(&mut source, &mut buffer, BUFFER_SIZE)?;
 
-                    if read == 0 {
-                        return Err(io::Error::new(
-                            io::ErrorKind::UnexpectedEof,
-                            "missing signature",
-                        ));
-                    }
-
+                    let data = buffer
+                        .get(..read)
+                        .ok_or_else(|| io::Error::other("read more than the buffer holds"))?;
                     for hasher in hashers.iter_mut().filter_map(|h| h.as_mut()) {
-                        hasher.hash_buf(&buffer[..read]);
+                        hasher.hash_buf(data);
                     }
 
                     *self = Self::Body {
@@ -294,8 +290,11 @@ impl<'a> SignatureManyReader<'a> {
 
                     let read = fill_buffer_bytes(&mut source, &mut buffer, BUFFER_SIZE)?;
 
+                    let data = buffer
+                        .get(..read)
+                        .ok_or_else(|| io::Error::other("read more than the buffer holds"))?;
                     for hasher in hashers.iter_mut().filter_map(|h| h.as_mut()) {
-                        hasher.hash_buf(&buffer[..read]);
+                        hasher.hash_buf(data);
                     }
 
                     if read == 0 {
@@ -304,7 +303,7 @@ impl<'a> SignatureManyReader<'a> {
                         let hashers: Vec<_> =
                             hashers.into_iter().map(|h| h.map(|h| h.done())).collect();
 
-                        let (reader, parts) = source.into_parts();
+                        let (reader, parts) = source.into_parts()?;
 
                         let mut packet_parser = crate::packet::PacketParser::new(reader);
 
@@ -366,7 +365,7 @@ impl<'a> SignatureManyReader<'a> {
                         let mut hashes = Vec::with_capacity(packets.len());
                         let mut signatures = Vec::with_capacity(packets.len());
 
-                        for (hasher, packet) in hashers.into_iter().zip(packets.into_iter()) {
+                        for (hasher, packet) in hashers.into_iter().zip(packets) {
                             if let Some(mut hasher) = hasher {
                                 match packet {
                                     SignaturePacket::Ops { signature: ops } => {
@@ -536,7 +535,7 @@ impl BufRead for SignatureManyReader<'_> {
                 buffer.advance(amt);
             }
             Self::Done { .. } => {}
-            Self::Error => panic!("SignatureOnePassManyReader errored"),
+            Self::Error => log::error!("SignatureOnePassManyReader errored"),
         }
     }
 }
@@ -546,11 +545,7 @@ impl Read for SignatureManyReader<'_> {
         self.fill_inner()?;
         match self {
             Self::Init { .. } => unreachable!("invalid state"),
-            Self::Body { buffer, .. } => {
-                let to_write = buffer.remaining().min(buf.len());
-                buffer.copy_to_slice(&mut buf[..to_write]);
-                Ok(to_write)
-            }
+            Self::Body { buffer, .. } => buffer.reader().read(buf),
             Self::Done { .. } => Ok(0),
             Self::Error => Err(io::Error::other("SignatureOnePassManyReader errored")),
         }

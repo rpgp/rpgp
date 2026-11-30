@@ -1,10 +1,9 @@
 [package]
 name = "pgp"
-version = "0.19.0"
+version = "0.21.1"
 authors = ["dignifiedquire <dignifiedquire@gmail.com>"]
 description = "OpenPGP implementation in Rust"
 license = "MIT OR Apache-2.0"
-homepage = "https://github.com/rpgp/rpgp"
 repository = "https://github.com/rpgp/rpgp"
 readme = "README.md"
 resolver = "2"
@@ -14,7 +13,7 @@ categories = ["cryptography", "email"]
 
 exclude = ["tests/tests/*"]
 
-edition = "2021"
+edition = "2024"
 rust-version = "1.88"
 
 [lib]
@@ -25,20 +24,20 @@ bench = false
 # General
 base64 = ">=0.21.7, < 0.23"
 buffer-redux = { version = "1.0.0", default-features = false }
-bitfields = "1.0.0"
-bytes = "1.9.0"
+bitfields = "3.0.0"
+bytes = "1.11.1"
 byteorder = "1.4"
 derive_builder = "0.20.0"
 hex = "0.4"
 nom = "8.0"
 log = "0.4.22"
 smallvec = "1.10.0"
-derive_more = { version = "2.0.1", features = ["debug", "display"] }
-regex = "1.7"
-snafu = { version = "0.8.5", features = ["rust_1_81"] }
+derive_more = { version = "2.1.1", features = ["debug", "display"] }
+memchr = "2.8"
+snafu = { version = "0.9.0", features = ["rust_1_81"] }
 
 # Compression
-flate2 = { version = "1.1.1", default-features = false, features = ["zlib-rs"] }
+flate2 = { version = "1.1.10", default-features = false, features = ["zlib-rs"] }
 bzip2 = { version = "0.6.0", optional = true }
 
 # Crypto
@@ -52,7 +51,7 @@ cast5 = "0.11"
 cfb-mode = "0.8.2"
 cipher = "0.4.2"
 const-oid = "0.9.6"
-crc24 = "0.1.6"
+crc = "3.2"
 curve25519-dalek = { version = "4.1.3", default-features = false, features = [
     "alloc",
     "precomputed-tables",
@@ -67,21 +66,21 @@ elliptic-curve = "0.13"
 generic-array = "0.14.6"
 idea = "0.5"
 md-5 = { version = "0.10.5", features = ["oid"] }
-num_enum = ">=0.5.7, < 0.8"
+num_enum = { version = ">=0.5.7, < 0.8", default-features = false }
 num-traits = "0.2.19"
 p256 = { version = "0.13", features = ["ecdsa", "ecdh"] }
 p384 = { version = "0.13", features = ["ecdsa"] }
 p521 = { version = "0.13", features = ["ecdsa", "ecdh"] }
 k256 = { version = "0.13", features = ["ecdsa"] }
-rand = "0.8.5"
+rand = "0.8.6"
 ripemd = { version = "0.1.3", features = ["oid"] }
 rsa = { version = "0.9.10" }
 sha1 = { version = "0.10.6", features = ["oid"] }
-sha1-asm = { version = "0.5.3", optional = true }
 sha1-checked = { version = "0.10", features = ["zeroize"] }
 sha2 = { version = "0.10.6", features = ["oid"] }
 sha3 = { version = "0.10.8", features = ["oid"] }
 signature = "2.2"
+subtle = "2.6.1"
 twofish = "0.7"
 zeroize = { version = "1.8", features = ["zeroize_derive"] }
 getrandom = { version = "0.2", optional = true }
@@ -111,6 +110,9 @@ ml-dsa = { version = "0.0.4", features = ["zeroize"], optional = true }
 slh-dsa = { version = "0.0.3", optional = true }
 replace_with = "0.1.8"
 
+# WASM helpers
+web-time = { version = "1.1", optional = true }
+
 
 [dev-dependencies]
 glob = "0.3"
@@ -123,10 +125,11 @@ rayon = "1.10"
 serde = { version = "1.0.217", features = ["derive"] }
 serde_json = "1.0.47"
 criterion = { version = "0.5", features = ["html_reports"] }
-tempfile = "3.14.0"
+tempfile = "3.27.0"
 proptest = { version = "1.6.0", features = ["proptest-macro"] }
-proptest-derive = "0.5.1"
+proptest-derive = "0.8.0"
 escape_string = "0.1.2"
+regex = "1.12"
 testresult = "0.4.1"
 
 [features]
@@ -134,13 +137,13 @@ default = ["bzip2"]
 
 # See README.md for features documentation
 bzip2 = ["dep:bzip2"]
-asm = ["dep:sha1-asm", "sha1/asm", "sha2/asm", "md-5/asm"]
-wasm = ["getrandom", "getrandom/js"]
+asm = ["sha2/asm", "md-5/asm"]
+wasm = ["getrandom", "getrandom/js", "web-time"]
 
 large-rsa = []
 malformed-artifact-compat = []
 
-draft-pqc = ["dep:ml-kem", "dep:ml-dsa", "dep:slh-dsa"]
+pqc = ["dep:ml-kem", "dep:ml-dsa", "dep:slh-dsa"]
 draft-wussler-openpgp-forwarding = []
 
 [profile.bench]

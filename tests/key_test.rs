@@ -15,8 +15,8 @@ use pgp::{
         Deserializable, DetachedSignature, PublicOrSecret, SignedPublicKey, SignedSecretKey,
     },
     crypto::{
-        ecdsa::SecretKey as ECDSASecretKey, hash::HashAlgorithm, public_key::PublicKeyAlgorithm,
-        sym::SymmetricKeyAlgorithm,
+        ecdh, ecdsa::SecretKey as ECDSASecretKey, hash::HashAlgorithm,
+        public_key::PublicKeyAlgorithm, sym::SymmetricKeyAlgorithm,
     },
     errors::Error,
     packet::{
@@ -25,14 +25,16 @@ use pgp::{
     },
     ser::Serialize,
     types::{
-        CompressionAlgorithm, Fingerprint, Imprint, KeyDetails, KeyId, KeyVersion, Mpi,
-        PacketHeaderVersion, PacketLength, Password, PlainSecretParams, PublicParams, S2kParams,
-        SecretParams, SignedUser, StringToKey, Tag, Timestamp,
+        CompressionAlgorithm, DecryptionKey, EcdhPublicParams, EskType, Fingerprint, Imprint,
+        KeyDetails, KeyId, KeyVersion, Mpi, PacketHeaderVersion, PacketLength, Password,
+        PkeskBytes, PlainSecretParams, PublicParams, S2kParams, SecretParams, SignedUser,
+        StringToKey, Tag, Timestamp,
     },
 };
 use rand::SeedableRng;
 use rand_chacha::ChaChaRng;
 use rsa::traits::PublicKeyParts;
+use testresult::TestResult;
 
 fn read_file<P: AsRef<Path> + ::std::fmt::Debug>(path: P) -> File {
     // Open the path in read-only mode, returns `io::Result<File>`
@@ -186,8 +188,8 @@ parse_dumps!(
         // - Hash::Other(4)
         // - Elgamal verify
         5,
-        3330,
-        20_997
+        3331,
+        20_998
     ),
     (
         test_parse_dumps_4,
@@ -205,8 +207,8 @@ parse_dumps!(
         // - Hash::Other(4)
         // - Elgamal verify
         7,
-        3361,
-        20_999
+        3364,
+        21_002
     ),
     (
         test_parse_dumps_6,
@@ -233,8 +235,8 @@ parse_dumps!(
         // - Hash::Other(5)
         // - Elgamal verify
         5,
-        3275,
-        20_998
+        3278,
+        21_001
     ),
     (
         test_parse_dumps_9,
@@ -243,8 +245,8 @@ parse_dumps!(
         // - Hash::Other(5)
         // - Elgamal verify
         2,
-        3433,
-        21_001
+        3441,
+        21_009
     ),
 );
 
@@ -553,8 +555,8 @@ fn test_parse_details() {
     assert_eq!(key.details.users[1], u2);
     assert_eq!(key.details.user_attributes.len(), 1);
     let ua = &key.details.user_attributes[0];
-    match ua.attr {
-        UserAttribute::Image { ref data, .. } => {
+    match &ua.attr {
+        UserAttribute::Image { data, .. } => {
             assert_eq!(data.len(), 1156);
         }
         _ => panic!("not here"),
@@ -647,9 +649,9 @@ fn encrypted_private_key() {
 
     let pp = key.primary_key.secret_params().clone();
 
-    match pp {
+    match &pp {
         SecretParams::Plain(_) => panic!("should be encrypted"),
-        SecretParams::Encrypted(ref pp) => {
+        SecretParams::Encrypted(pp) => {
             let S2kParams::Cfb { sym_alg, s2k, iv } = pp.string_to_key_params() else {
                 panic!("unexpected s2k param: {pp:?}");
             };
@@ -681,7 +683,7 @@ fn encrypted_private_key() {
             info!("{k:?}");
             match k {
                 PlainSecretParams::RSA(k) => {
-                    let (d, p, q, _u) = k.to_bytes();
+                    let (d, p, q, _u) = k.to_bytes().unwrap();
                     assert_eq!(hex::encode_upper(&d), "33DE47E3421E1442CE9BFA9FA1ACC68D657594604FA7719CC91817F78D604B0DA38CD206D9D571621C589E3DF19CA2BB0C5F045EAC2C25AEB2BCE0D00E2E29538F8239F8A499EAF872497809E524A9EDA88E7ECEE78DF722E33DD62C9E204FE0F90DCF6F4247D1F7C8CE3BB3F0A4BAB23CFD95D41BC8A39C22C99D5BC38BC51D");
                     assert_eq!(hex::encode_upper(&p), "C62B8CD033331BFF171188C483B5B87E41A84415A004A83A4109014A671A5A3DA0A467CDB786F0BB75354245DA0DFFF53B6E25A44E28CBFF8CC1AC58A968AF57");
                     assert_eq!(hex::encode_upper(&q), "C831D89F49E642383C115413B2CB5F6EC09012B50C1E8596877E8F7B88C82C8F14FC354C21B6032BEF78B3C5EC92E434BEB2436B12C7C9FEDEFD866678DBED77");
@@ -1088,7 +1090,7 @@ fn private_ecc1_verify() {
     );
     sk.unlock(&"ecc".into(), |_pub_params, k| {
         match k {
-            PlainSecretParams::ECDSA(ref inner_key) => {
+            PlainSecretParams::ECDSA(inner_key) => {
                 assert!(matches!(inner_key, ECDSASecretKey::P256(_)));
             }
             _ => panic!("invalid key"),
@@ -1114,7 +1116,7 @@ fn private_ecc2_verify() {
     );
     sk.unlock(&"ecc".into(), |_pub_params, k| {
         match k {
-            PlainSecretParams::ECDSA(ref inner_key) => {
+            PlainSecretParams::ECDSA(inner_key) => {
                 assert!(matches!(inner_key, ECDSASecretKey::P384(_)));
             }
             _ => panic!("invalid key"),
@@ -1143,7 +1145,7 @@ fn private_ecc3_verify() {
     );
     sk.unlock(&"ecc".into(), |_pub_params, k| {
         match k {
-            PlainSecretParams::ECDSA(ref inner_key) => {
+            PlainSecretParams::ECDSA(inner_key) => {
                 assert!(matches!(inner_key, ECDSASecretKey::Secp256k1(_)));
             }
             _ => panic!("invalid key"),
@@ -1169,7 +1171,7 @@ fn private_x25519_verify() {
     );
     sk.unlock(&"moon".into(), |_pub_params, k| {
         match k {
-            PlainSecretParams::Ed25519Legacy(..) => {}
+            PlainSecretParams::EdDSALegacy(..) => {}
             _ => panic!("invalid key"),
         }
         Ok(())
@@ -1478,4 +1480,431 @@ fn test_expiring_v3() {
             .unwrap();
 
     assert_eq!(pkey.primary_key.legacy_v3_expiration_days(), Some(365));
+}
+
+const DATA: &[u8] = b"test";
+
+#[test]
+fn test_short_ed25519() -> TestResult {
+    // Weird key: short (31 byte) ed25519 legacy TSK
+
+    let _ = pretty_env_logger::try_init();
+
+    let (pkey, _) = SignedSecretKey::from_armor_single(File::open(
+        "./tests/weird/ed25519-key-with-31-byte-private-key-scalar.asc",
+    )?)?;
+
+    let SecretParams::Plain(secret) = pkey.primary_key.secret_params() else {
+        panic!("expected unencrypted TSK");
+    };
+
+    let PlainSecretParams::EdDSALegacy(pgp::crypto::eddsa_legacy::SecretKey::Ed25519(secret)) =
+        secret
+    else {
+        panic!("expected ed25519 TSK");
+    };
+
+    // the as_bytes always returns 32 bytes even if the encoding was short (31 bytes)
+    assert_eq!(secret.as_bytes().len(), 32);
+
+    let sig = DetachedSignature::sign_binary_data(
+        rand::thread_rng(),
+        &pkey.primary_key,
+        &Password::empty(),
+        HashAlgorithm::Sha256,
+        DATA,
+    )?;
+
+    sig.verify(&pkey.public_key(), DATA)?;
+
+    // signature from GnuPG
+    let gpgsig = DetachedSignature::from_file(
+        "./tests/weird/ed25519-key-with-31-byte-private-key-scalar.sig",
+    )?;
+    gpgsig.verify(&pkey.public_key(), DATA)?;
+
+    Ok(())
+}
+
+#[test]
+fn test_non_standard_rsa_modulus() -> TestResult {
+    // Weird key: RSA with modulus 257
+
+    let _ = pretty_env_logger::try_init();
+
+    let (pkey, _) = SignedSecretKey::from_armor_single(File::open(
+        "./tests/weird/rsa-key-with-modulus-e-257.asc",
+    )?)?;
+
+    let PublicParams::RSA(public) = pkey.primary_key.public_params() else {
+        panic!("expected RSA params");
+    };
+
+    // 257 in big-endian bytes
+    assert_eq!(public.key.e().to_bytes_be(), [1, 1]);
+
+    let sig = DetachedSignature::sign_binary_data(
+        rand::thread_rng(),
+        &pkey.primary_key,
+        &Password::empty(),
+        HashAlgorithm::Sha256,
+        DATA,
+    )?;
+
+    sig.verify(&pkey.public_key(), DATA)?;
+
+    // signature from GnuPG
+    let gpgsig = DetachedSignature::from_file("./tests/weird/rsa-key-with-modulus-e-257.sig")?;
+    gpgsig.verify(&pkey.public_key(), DATA)?;
+
+    Ok(())
+}
+
+#[test]
+fn test_ecdh_unknown_brainpool_pub() -> TestResult {
+    let _ = pretty_env_logger::try_init();
+
+    // a set of example TPK and TSK with one brainpool subkey, each
+
+    // --- public key
+    let (cert, _) =
+        SignedPublicKey::from_armor_single(File::open("./tests/ecdh/brainpool/public.asc")?)?;
+
+    assert_eq!(cert.public_subkeys.len(), 2);
+    assert_eq!(
+        cert.public_subkeys[0].fingerprint().to_string(),
+        "2639606d9def1d3be391a9303d894dee1456a7be"
+    );
+    assert_eq!(
+        cert.public_subkeys[1].fingerprint().to_string(),
+        "ed6263e93e154a84903ea17786fab4f0dc170cdd"
+    );
+
+    // serialize-parse roundtrip
+    let serialized = cert.to_bytes().expect("serialize");
+    let parsed = SignedPublicKey::from_bytes(&*serialized).expect("parse");
+    assert_eq!(cert, parsed);
+
+    Ok(())
+}
+
+#[test]
+fn test_ecdh_unknown_brainpool_locked() -> TestResult {
+    // --- private key, password-locked
+
+    //  pw: "password"
+    let (locked, _) =
+        SignedSecretKey::from_armor_single(File::open("./tests/ecdh/brainpool/locked-sec.asc")?)?;
+
+    assert_eq!(locked.secret_subkeys.len(), 2);
+    assert_eq!(
+        locked.secret_subkeys[0].fingerprint().to_string(),
+        "2639606d9def1d3be391a9303d894dee1456a7be"
+    );
+    assert_eq!(
+        locked.secret_subkeys[1].fingerprint().to_string(),
+        "ed6263e93e154a84903ea17786fab4f0dc170cdd"
+    );
+
+    // serialize-parse roundtrip
+    let serialized = locked.to_bytes().expect("serialize");
+    let parsed = SignedSecretKey::from_bytes(&*serialized).expect("parse");
+    assert_eq!(locked, parsed);
+
+    // unlock subkey with unknown (brainpool) curve
+    locked.secret_subkeys[1]
+        .unlock(&Password::from("password"), |public, secret| {
+            assert!(matches!(
+                public,
+                PublicParams::ECDH(EcdhPublicParams::Brainpool256 { .. })
+            ));
+            assert!(matches!(
+                secret,
+                PlainSecretParams::ECDH(ecdh::SecretKey::Unsupported { .. })
+            ));
+            Ok(())
+        })
+        .expect("unlock")
+        .expect("unlock");
+
+    // Transformation to transferable public key
+    let tpk = locked.to_public_key();
+    assert_eq!(
+        tpk.public_subkeys[1].fingerprint().to_string(),
+        "ed6263e93e154a84903ea17786fab4f0dc170cdd"
+    );
+
+    Ok(())
+}
+
+#[test]
+fn test_ecdh_unknown_brainpool_not_locked() -> TestResult {
+    // --- private key, non-locked
+
+    let (unlocked, _) =
+        SignedSecretKey::from_armor_single(File::open("./tests/ecdh/brainpool/unlocked-sec.asc")?)?;
+
+    assert_eq!(unlocked.secret_subkeys.len(), 2);
+    assert_eq!(
+        unlocked.secret_subkeys[0].fingerprint().to_string(),
+        "3e9e605d7125508bd1cea025fd159eb10f9d6f62"
+    );
+    assert_eq!(
+        unlocked.secret_subkeys[1].fingerprint().to_string(),
+        "80344150eb9d0ea041cb8447fe48fdc1961740e3"
+    );
+
+    // serialize-parse roundtrip
+    let serialized = unlocked.to_bytes().expect("serialize");
+    let parsed = SignedSecretKey::from_bytes(&*serialized).expect("parse");
+    assert_eq!(unlocked, parsed);
+
+    // attempt decryption with brainpool subkey
+    let pkesk_bytes = PkeskBytes::Ecdh {
+        public_point: Mpi::from_slice(&[1]),
+        encrypted_session_key: vec![0x01].into(),
+    };
+
+    // check that attempting to decrypt with the ECDH/brainpool subkey returns a reasonable error
+    let res = unlocked.secret_subkeys[1]
+        .decrypt(&Password::empty(), &pkesk_bytes, EskType::V3_4)
+        .expect("unlock");
+    assert!(matches!(res, Err(Error::Unsupported { .. })));
+
+    // Transformation to transferable public key
+    let tpk = unlocked.to_public_key();
+    assert_eq!(
+        tpk.public_subkeys[1].fingerprint().to_string(),
+        "80344150eb9d0ea041cb8447fe48fdc1961740e3"
+    );
+
+    Ok(())
+}
+
+#[test]
+fn test_unknown_ecdh_curve_malformed_oid() -> TestResult {
+    // This TSK has an ECDH subkey with a curve oid that is malformed
+    let res = SignedSecretKey::from_armor_single(File::open(
+        "./tests/ecdh/unknown_oid_malformed_sec.asc",
+    )?);
+
+    assert!(res.is_err());
+
+    Ok(())
+}
+
+#[test]
+fn test_unknown_ecdh_curve_oid() -> TestResult {
+    let _ = pretty_env_logger::try_init();
+
+    // This TSK has an ECDH subkey with a curve oid that is well-formed, but unsupported by rPGP
+    let (secret, _) =
+        SignedSecretKey::from_armor_single(File::open("./tests/ecdh/unknown_oid_sec.asc")?)
+            .expect("parse");
+
+    assert_eq!(secret.secret_subkeys.len(), 1);
+
+    assert_eq!(
+        secret.primary_key.fingerprint().to_string(),
+        "3e28653fb694bad62981a9cd2f1c00e7dc03c3a7"
+    );
+
+    assert_eq!(
+        secret.secret_subkeys[0].fingerprint().to_string(),
+        "14af261d5955de8bade5d24c80d1de9f5c98c62a"
+    );
+
+    // serialize-parse roundtrip
+    let serialized = secret.to_bytes().expect("serialize");
+    let parsed = SignedSecretKey::from_bytes(&*serialized).expect("parse");
+    assert_eq!(secret, parsed);
+
+    Ok(())
+}
+
+#[test]
+fn test_bp_ecdsa_sec() -> TestResult {
+    let _ = pretty_env_logger::try_init();
+
+    // This TSK has an ECDSA/bp primary and an ECDH/bp subkey
+    let (secret, _) =
+        SignedSecretKey::from_armor_single(File::open("./tests/ecdsa/bp256.sec")?).expect("parse");
+
+    assert_eq!(secret.secret_subkeys.len(), 1);
+
+    assert_eq!(
+        secret.primary_key.fingerprint().to_string(),
+        "d08c672a677dcc7733735cb027077276467cda5f"
+    );
+
+    assert_eq!(
+        secret.secret_subkeys[0].fingerprint().to_string(),
+        "8b8c2c4eecabf6c66806212cea9468b9f2fcb394"
+    );
+
+    // serialize-parse roundtrip
+    let serialized = secret.to_bytes().expect("serialize");
+    let parsed = SignedSecretKey::from_bytes(&*serialized).expect("parse");
+    assert_eq!(secret, parsed);
+
+    Ok(())
+}
+
+#[test]
+fn test_bp_ecdsa_pub() -> TestResult {
+    let _ = pretty_env_logger::try_init();
+
+    // This TPK has an ECDSA/bp primary and an ECDH/bp subkey
+    let (public, _) =
+        SignedPublicKey::from_armor_single(File::open("./tests/ecdsa/bp256.pub")?).expect("parse");
+
+    assert_eq!(public.public_subkeys.len(), 1);
+
+    assert_eq!(
+        public.primary_key.fingerprint().to_string(),
+        "d08c672a677dcc7733735cb027077276467cda5f"
+    );
+
+    assert_eq!(
+        public.public_subkeys[0].fingerprint().to_string(),
+        "8b8c2c4eecabf6c66806212cea9468b9f2fcb394"
+    );
+
+    // serialize-parse roundtrip
+    let serialized = public.to_bytes().expect("serialize");
+    let parsed = SignedPublicKey::from_bytes(&*serialized).expect("parse");
+    assert_eq!(public, parsed);
+
+    Ok(())
+}
+
+#[test]
+fn test_bp_eddsa_sec() -> TestResult {
+    let _ = pretty_env_logger::try_init();
+
+    // This is a hex-edited variant of tests/ecdsa/bp256.sec,
+    // with the public algorithm field changed to EdDSA Legacy.
+    //
+    // This is not a reasonable key, just an edge-testcase for the key packet parser.
+    let (secret, _) =
+        SignedSecretKey::from_armor_single(File::open("./tests/eddsa/bp256.sec")?).expect("parse");
+
+    assert_eq!(secret.secret_subkeys.len(), 1);
+
+    assert_eq!(
+        secret.primary_key.fingerprint().to_string(),
+        "ad8e4703c7632562faef9ba224708217d85dfeef"
+    );
+
+    assert_eq!(
+        secret.secret_subkeys[0].fingerprint().to_string(),
+        "8b8c2c4eecabf6c66806212cea9468b9f2fcb394"
+    );
+
+    // serialize-parse roundtrip
+    let serialized = secret.to_bytes().expect("serialize");
+    let parsed = SignedSecretKey::from_bytes(&*serialized).expect("parse");
+    assert_eq!(secret, parsed);
+
+    Ok(())
+}
+
+#[test]
+fn test_bp_eddsa_pub() -> TestResult {
+    let _ = pretty_env_logger::try_init();
+
+    // This is extracted from the hacked tests/eddsa/bp256.sec
+    //
+    // This is not a reasonable key, just an edge-testcase for the key packet parser.
+    let (public, _) =
+        SignedPublicKey::from_armor_single(File::open("./tests/eddsa/bp256.pub")?).expect("parse");
+
+    assert_eq!(public.public_subkeys.len(), 1);
+
+    assert_eq!(
+        public.primary_key.fingerprint().to_string(),
+        "ad8e4703c7632562faef9ba224708217d85dfeef"
+    );
+
+    assert_eq!(
+        public.public_subkeys[0].fingerprint().to_string(),
+        "8b8c2c4eecabf6c66806212cea9468b9f2fcb394"
+    );
+
+    // serialize-parse roundtrip
+    let serialized = public.to_bytes().expect("serialize");
+    let parsed = SignedPublicKey::from_bytes(&*serialized).expect("parse");
+    assert_eq!(public, parsed);
+
+    Ok(())
+}
+
+#[test]
+fn test_non_canonical_mpi_in_backsig() -> TestResult {
+    let _ = pretty_env_logger::try_init();
+
+    let path = "./tests/malformed/non-canonical-mpi-backsig.pub.asc";
+
+    #[cfg(not(feature = "malformed-artifact-compat"))]
+    {
+        let res = SignedPublicKey::from_armor_file(path);
+        assert!(res.is_err(), "expected parsing to fail: {res:?}");
+    }
+
+    #[cfg(feature = "malformed-artifact-compat")]
+    {
+        let (key, _) = SignedPublicKey::from_armor_file(path).expect("parse");
+
+        assert_eq!(
+            key.primary_key.fingerprint().to_string(),
+            "8d873f65e2e16c7887e741dea1f5398b10b017ea"
+        );
+
+        // Both subkeys are imported, each with its binding signature.
+        assert_eq!(key.public_subkeys.len(), 2);
+        assert_eq!(
+            key.public_subkeys[0].fingerprint().to_string(),
+            "8e360e95d2714a64f5c99aecede79c602287b7ac"
+        );
+        assert_eq!(
+            key.public_subkeys[1].fingerprint().to_string(),
+            "aff674f05535b128107ca14ca69464702730d8c0"
+        );
+
+        // The self-signatures on the primary key and its User ID are unaffected.
+        key.details
+            .verify_bindings(&key.primary_key)
+            .expect("primary key bindings");
+
+        // The malformed backsig is not exposed as a structured signature, so it can never be
+        // mistaken for a valid cross-certification of this signing capable subkey ...
+        let binding = &key.public_subkeys[0].signatures[0];
+        assert!(binding.key_flags().sign());
+        assert!(binding.embedded_signature().is_none());
+
+        // ... and the binding of the subkey carrying it does not verify.
+        assert!(
+            key.public_subkeys[0]
+                .verify_bindings(&key.primary_key)
+                .is_err(),
+            "binding of subkey with malformed backsig must not verify"
+        );
+        assert!(key.verify_bindings().is_err());
+
+        // The well-formed encryption subkey still verifies.
+        key.public_subkeys[1]
+            .verify_bindings(&key.primary_key)
+            .expect("second subkey binding");
+
+        // Importing does not corrupt the certificate: it re-serializes to the original packet
+        // stream byte-for-byte, so it can be stored and imported again.
+        let mut original = Vec::new();
+        armor::Dearmor::new(std::io::BufReader::new(File::open(path)?))
+            .read_to_end(&mut original)?;
+        let serialized = key.to_bytes().expect("serialize");
+        assert_eq!(serialized, original);
+        assert_eq!(SignedPublicKey::from_bytes(&*serialized)?, key);
+    }
+
+    Ok(())
 }

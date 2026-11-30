@@ -5,11 +5,11 @@ use bytes::Bytes;
 
 use crate::{
     crypto::{
-        ecc_curve::{ecc_curve_from_oid, ECCCurve},
+        ecc_curve::{ECCCurve, ecc_curve_from_oid},
         hash::HashAlgorithm,
         sym::SymmetricKeyAlgorithm,
     },
-    errors::{bail, ensure_eq, format_err, Result},
+    errors::{Result, bail, ensure_eq, format_err},
     parsing_reader::BufReadParsing,
     ser::Serialize,
     types::Mpi,
@@ -60,7 +60,7 @@ impl EcdhKdfType {
 #[cfg_attr(test, derive(proptest_derive::Arbitrary))]
 pub enum EcdhPublicParams {
     /// ECDH public parameters for a curve that we know uses Mpi representation
-    Curve25519 {
+    Curve25519Legacy {
         #[cfg_attr(test, proptest(strategy = "tests::ecdh_curve25519_gen()"))]
         p: x25519_dalek::PublicKey,
         hash: HashAlgorithm,
@@ -110,6 +110,8 @@ pub enum EcdhPublicParams {
         curve: ECCCurve,
         #[debug("{}", hex::encode(opaque))]
         opaque: Bytes,
+        hash: HashAlgorithm,
+        alg_sym: SymmetricKeyAlgorithm,
     },
 }
 
@@ -120,7 +122,7 @@ impl Serialize for EcdhPublicParams {
         writer.write_all(&oid)?;
 
         let tags = match self {
-            Self::Curve25519 {
+            Self::Curve25519Legacy {
                 p,
                 hash,
                 alg_sym,
@@ -160,9 +162,14 @@ impl Serialize for EcdhPublicParams {
                 p.to_writer(writer)?;
                 Some((hash, alg_sym, &EcdhKdfType::Native))
             }
-            Self::Unsupported { opaque, .. } => {
+            Self::Unsupported {
+                opaque,
+                hash,
+                alg_sym,
+                ..
+            } => {
                 writer.write_all(opaque)?;
-                None
+                Some((hash, alg_sym, &EcdhKdfType::Native))
             }
         };
 
@@ -189,7 +196,7 @@ impl Serialize for EcdhPublicParams {
         let mut sum = 1; // oid len
 
         match self {
-            Self::Curve25519 {
+            Self::Curve25519Legacy {
                 p,
                 #[cfg(feature = "draft-wussler-openpgp-forwarding")]
                 ecdh_kdf_type,
@@ -204,7 +211,7 @@ impl Serialize for EcdhPublicParams {
 
                 // https://www.ietf.org/archive/id/draft-wussler-openpgp-forwarding-00.html#name-generating-the-forwardee-ke
                 #[cfg(feature = "draft-wussler-openpgp-forwarding")]
-                if matches![ecdh_kdf_type, EcdhKdfType::Replaced { .. }] {
+                if matches!(ecdh_kdf_type, EcdhKdfType::Replaced { .. }) {
                     sum += 20
                 }
             }
@@ -242,10 +249,9 @@ impl Serialize for EcdhPublicParams {
             }
         };
 
-        if !matches!(self, Self::Unsupported { .. }) {
-            // fields and tags
-            sum += 1 + 1 + 1 + 1;
-        }
+        // fields and tags
+        sum += 1 + 1 + 1 + 1;
+
         sum
     }
 }
@@ -262,7 +268,7 @@ impl EcdhPublicParams {
     /// Get the `ECCCurve` that this key is based on
     pub fn curve(&self) -> ECCCurve {
         match self {
-            Self::Curve25519 { .. } => ECCCurve::Curve25519,
+            Self::Curve25519Legacy { .. } => ECCCurve::Curve25519Legacy,
             Self::P256 { .. } => ECCCurve::P256,
             Self::P384 { .. } => ECCCurve::P384,
             Self::P521 { .. } => ECCCurve::P521,
@@ -274,7 +280,7 @@ impl EcdhPublicParams {
     }
 
     /// Ref: <https://www.rfc-editor.org/rfc/rfc9580.html#name-algorithm-specific-part-for-ecd>
-    pub fn try_from_reader<B: BufRead>(mut i: B, len: Option<usize>) -> Result<Self> {
+    pub fn try_from_reader<B: BufRead>(mut i: B, _len: Option<usize>) -> Result<Self> {
         // a one-octet size of the following field
         // octets representing a curve OID
         let curve_len = i.read_u8()?;
@@ -282,13 +288,14 @@ impl EcdhPublicParams {
         let curve = ecc_curve_from_oid(&curve_raw).ok_or_else(|| format_err!("invalid curve"))?;
 
         match curve {
-            ECCCurve::Curve25519
+            ECCCurve::Curve25519Legacy
             | ECCCurve::P256
             | ECCCurve::P384
             | ECCCurve::P521
             | ECCCurve::BrainpoolP256r1
             | ECCCurve::BrainpoolP384r1
-            | ECCCurve::BrainpoolP512r1 => {
+            | ECCCurve::BrainpoolP512r1
+            | ECCCurve::Unknown(_) => {
                 // MPI of an EC point representing a public key
                 let p = Mpi::try_from_reader(&mut i)?;
 
@@ -314,7 +321,7 @@ impl EcdhPublicParams {
                     #[cfg(feature = "draft-wussler-openpgp-forwarding")]
                     0xff => {
                         crate::errors::ensure!(
-                            curve == ECCCurve::Curve25519,
+                            curve == ECCCurve::Curve25519Legacy,
                             "unexpected curve for forwardee key {}",
                             curve
                         );
@@ -339,16 +346,8 @@ impl EcdhPublicParams {
                 let params = Self::try_from_mpi(p, curve, hash, alg_sym, ecdh_kdf_type)?;
                 Ok(params)
             }
-            _ => {
-                let data = if let Some(pub_len) = len {
-                    i.take_bytes(pub_len)?.freeze()
-                } else {
-                    i.rest()?.freeze()
-                };
-                Ok(EcdhPublicParams::Unsupported {
-                    curve,
-                    opaque: data,
-                })
+            ECCCurve::Ed25519Legacy | ECCCurve::Secp256k1 => {
+                bail!("Unsupported curve {:?}", curve)
             }
         }
     }
@@ -361,17 +360,19 @@ impl EcdhPublicParams {
         ecdh_kdf_type: EcdhKdfType,
     ) -> Result<Self> {
         match curve {
-            ECCCurve::Curve25519 => {
+            ECCCurve::Curve25519Legacy => {
                 ensure_eq!(p.len(), 33, "invalid public key length");
                 // public part of the ephemeral key (removes 0x40 prefix)
-                let public_key = &p.as_ref()[1..];
+                let Some(public_key) = p.as_ref().get(1..) else {
+                    bail!("invalid public key length");
+                };
 
                 // create montgomery point
                 let mut public_key_arr = [0u8; 32];
                 public_key_arr[..].copy_from_slice(public_key);
 
                 let p = x25519_dalek::PublicKey::from(public_key_arr);
-                Ok(EcdhPublicParams::Curve25519 {
+                Ok(EcdhPublicParams::Curve25519Legacy {
                     p,
                     hash,
                     alg_sym,
@@ -393,7 +394,16 @@ impl EcdhPublicParams {
             ECCCurve::BrainpoolP256r1 => Ok(EcdhPublicParams::Brainpool256 { p, hash, alg_sym }),
             ECCCurve::BrainpoolP384r1 => Ok(EcdhPublicParams::Brainpool384 { p, hash, alg_sym }),
             ECCCurve::BrainpoolP512r1 => Ok(EcdhPublicParams::Brainpool512 { p, hash, alg_sym }),
-            _ => bail!("unexpected ecdh curve: {:?}", curve),
+            curve => {
+                let opaque = Bytes::from(p.to_bytes()?);
+
+                Ok(EcdhPublicParams::Unsupported {
+                    curve,
+                    opaque,
+                    hash,
+                    alg_sym,
+                })
+            }
         }
     }
 }
@@ -408,7 +418,7 @@ pub(super) mod tests {
     proptest::prop_compose! {
         pub fn ecdh_curve25519_gen()(seed: u64) -> x25519_dalek::PublicKey {
             let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(seed);
-            let mut secret_key_bytes = [0u8; ECCCurve::Curve25519.secret_key_length()];
+            let mut secret_key_bytes = [0u8; 32];
             rng.fill_bytes(&mut secret_key_bytes);
 
             let secret = x25519_dalek::StaticSecret::from(secret_key_bytes);

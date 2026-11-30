@@ -6,10 +6,10 @@ use num_enum::{FromPrimitive, IntoPrimitive};
 use rand::{CryptoRng, Rng};
 
 use crate::{
-    errors::{ensure, ensure_eq, Result},
+    errors::{Result, ensure, ensure_eq},
     packet::{
-        PacketHeader, PacketTrait, Signature, SignatureConfig, SignatureType, Subpacket,
-        SubpacketData, SubpacketLength, CERTIFICATION_SIGNATURE_TYPES,
+        CERTIFICATION_SIGNATURE_TYPES, PacketHeader, PacketTrait, Signature, SignatureConfig,
+        SignatureType, Subpacket, SubpacketData, SubpacketLength,
     },
     parsing_reader::BufReadParsing,
     ser::Serialize,
@@ -304,15 +304,11 @@ impl UserAttribute {
 
     fn packet_len(&self) -> usize {
         match self {
-            UserAttribute::Image {
-                ref data,
-                ref header,
-                ..
-            } => {
+            UserAttribute::Image { data, header, .. } => {
                 // typ + header + data
                 1 + header.write_len() + data.len()
             }
-            UserAttribute::Unknown { ref data, .. } => {
+            UserAttribute::Unknown { data, .. } => {
                 // typ + data length
                 1 + data.len()
             }
@@ -321,12 +317,8 @@ impl UserAttribute {
 
     fn subpacket_len(&self) -> &SubpacketLength {
         match self {
-            UserAttribute::Image {
-                ref subpacket_len, ..
-            } => subpacket_len,
-            UserAttribute::Unknown {
-                ref subpacket_len, ..
-            } => subpacket_len,
+            UserAttribute::Image { subpacket_len, .. } => subpacket_len,
+            UserAttribute::Unknown { subpacket_len, .. } => subpacket_len,
         }
     }
 }
@@ -335,9 +327,9 @@ impl Serialize for UserAttribute {
     fn to_writer<W: io::Write>(&self, writer: &mut W) -> Result<()> {
         match self {
             UserAttribute::Image {
-                ref data,
-                ref header,
-                ref subpacket_len,
+                data,
+                header,
+                subpacket_len,
                 ..
             } => {
                 subpacket_len.to_writer(writer)?;
@@ -349,9 +341,9 @@ impl Serialize for UserAttribute {
                 writer.write_all(data)?;
             }
             UserAttribute::Unknown {
-                ref data,
+                data,
                 typ,
-                ref subpacket_len,
+                subpacket_len,
                 ..
             } => {
                 subpacket_len.to_writer(writer)?;

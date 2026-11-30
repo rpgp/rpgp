@@ -9,11 +9,11 @@ use crate::{
         aead::{AeadAlgorithm, ChunkSize, StreamEncryptor},
         sym::SymmetricKeyAlgorithm,
     },
-    errors::{ensure_eq, format_err, InvalidInputSnafu, Result},
+    errors::{InvalidInputSnafu, Result, ensure_eq, format_err},
     packet::{GnupgAeadDataConfig, PacketHeader, PacketTrait, SymEncryptedProtectedDataConfig},
     parsing_reader::BufReadParsing,
     ser::Serialize,
-    types::Tag,
+    types::{Seipdv1ReadMode, Tag},
 };
 
 /// Configuration of a protected data packet (OpenPGP SEIPD v1/v2, or GnuPG-specific AEAD)
@@ -223,11 +223,13 @@ impl SymEncryptedProtectedData {
         &self,
         session_key: &[u8],
         sym_alg: Option<SymmetricKeyAlgorithm>,
+        seipdv1_read_mode: Seipdv1ReadMode,
     ) -> Result<Vec<u8>> {
         match &self.config {
             Config::V1 => {
                 let sym_alg = sym_alg.expect("v1");
-                let mut decryptor = StreamDecryptor::v1(sym_alg, session_key, &self.data[..])?;
+                let mut decryptor =
+                    StreamDecryptor::v1(sym_alg, seipdv1_read_mode, session_key, &self.data[..])?;
                 let mut out = Vec::new();
                 decryptor.read_to_end(&mut out)?;
                 Ok(out)
@@ -352,8 +354,13 @@ impl<R: BufRead> Read for StreamDecryptor<R> {
 }
 
 impl<R: BufRead> StreamDecryptor<R> {
-    pub fn v1(sym_alg: SymmetricKeyAlgorithm, key: &[u8], source: R) -> Result<Self> {
-        let decryptor = sym_alg.stream_decryptor_protected(key, source)?;
+    pub fn v1(
+        sym_alg: SymmetricKeyAlgorithm,
+        seipdv1_read_mode: Seipdv1ReadMode,
+        key: &[u8],
+        source: R,
+    ) -> Result<Self> {
+        let decryptor = sym_alg.stream_decryptor_protected(seipdv1_read_mode, key, source)?;
         Ok(Self::V1(decryptor))
     }
 
@@ -385,7 +392,7 @@ impl<R: BufRead> StreamDecryptor<R> {
         Ok(Self::V2(decryptor))
     }
 
-    pub fn into_inner(self) -> R {
+    pub fn into_inner(self) -> io::Result<R> {
         match self {
             Self::V1(r) => r.into_inner(),
             Self::GnupgAead(r) => r.into_inner(),
@@ -393,7 +400,7 @@ impl<R: BufRead> StreamDecryptor<R> {
         }
     }
 
-    pub fn get_ref(&self) -> &R {
+    pub fn get_ref(&self) -> io::Result<&R> {
         match self {
             Self::V1(r) => r.get_ref(),
             Self::GnupgAead(r) => r.get_ref(),
@@ -401,7 +408,7 @@ impl<R: BufRead> StreamDecryptor<R> {
         }
     }
 
-    pub fn get_mut(&mut self) -> &mut R {
+    pub fn get_mut(&mut self) -> io::Result<&mut R> {
         match self {
             Self::V1(r) => r.get_mut(),
             Self::GnupgAead(r) => r.get_mut(),
@@ -453,7 +460,9 @@ mod tests {
                 )
                 .expect("encrypt");
 
-                let dec = enc.decrypt(&session_key, Some(SYM_ALG)).expect("decrypt");
+                let dec = enc
+                    .decrypt(&session_key, Some(SYM_ALG), Seipdv1ReadMode::default())
+                    .expect("decrypt");
                 assert_eq!(message, dec);
 
                 // write test

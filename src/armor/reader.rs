@@ -1,21 +1,21 @@
 use std::{cmp::PartialEq, collections::BTreeMap, fmt, hash::Hasher, io, io::prelude::*, str};
 
-use base64::engine::{general_purpose::STANDARD, Engine as _};
+use base64::engine::{Engine as _, general_purpose::STANDARD};
 use buffer_redux::BufReader;
 use byteorder::{BigEndian, ByteOrder};
 use nom::{
+    AsChar, IResult, Input, Parser,
     branch::alt,
     bytes::streaming::{tag, take, take_until, take_until1},
     character::streaming::{digit1, line_ending, not_line_ending, space0},
     combinator::{complete, map, map_res, opt, success, value},
     multi::many0,
     sequence::{delimited, pair, preceded, terminated},
-    AsChar, IResult, Input, Parser,
 };
 
 use crate::{
     base64::{Base64Decoder, Base64Reader},
-    errors::{bail, Result},
+    errors::{Result, bail},
     ser::Serialize,
 };
 
@@ -300,7 +300,7 @@ fn read_checksum(input: &[u8]) -> std::io::Result<u64> {
     let mut buf = [0; 4];
     let mut i = checksum.len();
     for a in checksum.iter().rev() {
-        buf[i] = *a;
+        *buf.get_mut(i).ok_or(io::ErrorKind::InvalidData)? = *a;
         i -= 1;
     }
 
@@ -389,7 +389,7 @@ pub struct Dearmor<R: BufRead> {
     current_part: Part<R>,
     /// (Optional) crc24 hasher
     #[debug("Crc24Hasher")]
-    crc: Option<crc24::Crc24Hasher>,
+    crc: Option<super::Crc24Hasher>,
     /// Maximum buffer limit
     max_buffer_limit: usize,
 }
@@ -543,11 +543,14 @@ impl<R: BufRead> Dearmor<R> {
         base_decoder: &mut Base64Decoder<Base64Reader<R>>,
     ) -> io::Result<usize> {
         let size = base_decoder.read(into)?;
-        if let Some(mut crc) = self.crc {
-            if size > 0 {
-                // update the hash
-                crc.write(&into[0..size]);
-            }
+        if let Some(crc) = self.crc.as_mut()
+            && size > 0
+        {
+            // update the hash
+            let data = into
+                .get(0..size)
+                .ok_or_else(|| io::Error::other("read more than the buffer holds"))?;
+            crc.write(data);
         }
 
         Ok(size)
@@ -556,15 +559,15 @@ impl<R: BufRead> Dearmor<R> {
     fn read_footer(&mut self, mut b: BufReader<R>) -> Result<()> {
         let (checksum, footer_typ) =
             read_from_buf(&mut b, "armor footer", self.max_buffer_limit, footer_parser)?;
-        if let Some(ref header_typ) = self.typ {
-            if header_typ != &footer_typ {
-                self.current_part = Part::Done(b);
-                bail!(
-                    "armor ascii footer does not match header: {:?} != {:?}",
-                    self.typ,
-                    footer_typ
-                );
-            }
+        if let Some(ref header_typ) = self.typ
+            && header_typ != &footer_typ
+        {
+            self.current_part = Part::Done(b);
+            bail!(
+                "armor ascii footer does not match header: {:?} != {:?}",
+                self.typ,
+                footer_typ
+            );
         }
         self.checksum = checksum;
         self.current_part = Part::Done(b);
@@ -579,7 +582,7 @@ impl<R: BufRead> Dearmor<R> {
 
     /// Returns the status of the armor's CRC24 checksum
     pub fn crc24_status(&self) -> ArmorCrc24Status {
-        match (self.checksum, self.crc) {
+        match (self.checksum, self.crc.as_ref()) {
             (None, _) => ArmorCrc24Status::NoCrc24,
             (Some(footer), None) => ArmorCrc24Status::Unchecked {
                 footer_crc: footer as u32,
@@ -614,7 +617,10 @@ impl<R: BufRead> Read for Dearmor<R> {
                     self.current_part = Part::Body(Base64Decoder::new(Base64Reader::new(b)));
                 }
                 Part::Body(mut b) => {
-                    let last_read = self.read_body(&mut into[read..], &mut b)?;
+                    let dst = into
+                        .get_mut(read..)
+                        .ok_or_else(|| io::Error::other("read more than the buffer holds"))?;
+                    let last_read = self.read_body(dst, &mut b)?;
                     if last_read == 0 && read < into.len() {
                         // we are done with the body
                         let (b, buf) = b.into_inner_with_buffer();
@@ -697,6 +703,11 @@ where
 
         match parser(&back_buffer) {
             Ok((remaining, res)) => {
+                if remaining.len() > last_buffer_len {
+                    // this should never happen for sensible armored input streams
+                    bail!("inconsistent state: less data parsed than expected");
+                }
+
                 let consumed = last_buffer_len - remaining.len();
                 b.consume(consumed);
                 return Ok(res);
@@ -1036,6 +1047,34 @@ RrvW21RoMfltDA==
     }
 
     #[test]
+    fn test_dearmor_good_crc24() {
+        const MSG_GOOD_CRC24: &str = "-----BEGIN PGP MESSAGE-----
+
+xA0DAAgWRbTg0QA4pREByxJiAAAAAABoZWxsbyB3b3JsZArCdQQAFggAHRYhBI+6
+y7JaHukErbi530W04NEAOKURBQJogLxNAAoJEEW04NEAOKURQFoBAP858lgyrKmy
+6QHKz3Zs52+3eGSDMgvWEgsealcZnIl9AQDEgKglQQlUoss5opqRRgWPbMBkeQ4E
+RrvW21RoMfltDA==
+=6GW7
+-----END PGP MESSAGE-----";
+
+        // A "with_crc24" Dearmor should accept the correct CRC24
+        let mut dec = Dearmor::with_options(
+            BufReader::new(MSG_GOOD_CRC24.as_bytes()),
+            DearmorOptions::default().enable_crc24_check(),
+        );
+
+        let mut res = Vec::new();
+        let _read = dec.read_to_end(&mut res).unwrap();
+
+        assert_eq!(dec.typ, Some(BlockType::Message));
+        assert_eq!(res.len(), 154);
+        assert_eq!(
+            dec.crc24_status(),
+            ArmorCrc24Status::CheckedOk { crc: 0xe865bb }
+        );
+    }
+
+    #[test]
     fn test_dearmor_bad_crc24() {
         const MSG_BAD_CRC24: &str = "-----BEGIN PGP MESSAGE-----
 
@@ -1080,7 +1119,7 @@ RrvW21RoMfltDA==
             dec.crc24_status(),
             ArmorCrc24Status::CheckedInvalid {
                 footer_crc: 0x69a69a,
-                calculated_crc: 0xb704ce,
+                calculated_crc: 0xe865bb,
             }
         );
     }

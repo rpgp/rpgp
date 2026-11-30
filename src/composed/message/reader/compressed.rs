@@ -31,7 +31,7 @@ impl<R: DebugBufRead> CompressedDataReader<R> {
 
         let source = if decompress {
             let dec = Decompressor::from_reader(source)?;
-            MaybeDecompress::Decompress(dec)
+            MaybeDecompress::Decompress(Box::new(dec))
         } else {
             MaybeDecompress::Raw(source)
         };
@@ -50,36 +50,30 @@ impl<R: DebugBufRead> CompressedDataReader<R> {
         matches!(self, Self::Done { .. })
     }
 
-    pub fn into_inner(self) -> PacketBodyReader<R> {
+    pub fn into_inner(self) -> io::Result<PacketBodyReader<R>> {
         match self {
-            Self::Body { source, .. } => source.into_inner(),
-            Self::Done { source, .. } => source,
-            Self::Error => {
-                panic!("CompressedDataReader errored")
-            }
+            Self::Body { source, .. } => Ok(source.into_inner()),
+            Self::Done { source, .. } => Ok(source),
+            Self::Error => Err(io::Error::other("CompressedDataReader errored")),
         }
     }
 
-    pub fn get_mut(&mut self) -> &mut PacketBodyReader<R> {
+    pub fn get_mut(&mut self) -> io::Result<&mut PacketBodyReader<R>> {
         match self {
-            Self::Body { source, .. } => source.get_mut(),
-            Self::Done { source, .. } => source,
-            Self::Error => {
-                panic!("CompressedDataReader errored")
-            }
+            Self::Body { source, .. } => Ok(source.get_mut()),
+            Self::Done { source, .. } => Ok(source),
+            Self::Error => Err(io::Error::other("CompressedDataReader errored")),
         }
     }
 
-    pub fn packet_header(&self) -> PacketHeader {
+    pub fn packet_header(&self) -> io::Result<PacketHeader> {
         match self {
-            Self::Body { ref source, .. } => match source {
-                MaybeDecompress::Raw(r) => r.packet_header(),
-                MaybeDecompress::Decompress(r) => r.get_ref().packet_header(),
+            Self::Body { source, .. } => match source {
+                MaybeDecompress::Raw(r) => Ok(r.packet_header()),
+                MaybeDecompress::Decompress(r) => Ok(r.get_ref().packet_header()),
             },
-            Self::Done { ref source, .. } => source.packet_header(),
-            Self::Error => {
-                panic!("CompressedDataReader errored")
-            }
+            Self::Done { source, .. } => Ok(source.packet_header()),
+            Self::Error => Err(io::Error::other("CompressedDataReader errored")),
         }
     }
 
@@ -103,7 +97,7 @@ impl<R: DebugBufRead> BufRead for CompressedDataReader<R> {
     fn fill_buf(&mut self) -> io::Result<&[u8]> {
         self.fill_inner()?;
         match self {
-            Self::Body { ref mut buffer, .. } => Ok(&buffer[..]),
+            Self::Body { buffer, .. } => Ok(&buffer[..]),
             Self::Done { .. } => Ok(&[][..]),
             Self::Error => Err(io::Error::other("CompressedDataReader errored")),
         }
@@ -111,12 +105,12 @@ impl<R: DebugBufRead> BufRead for CompressedDataReader<R> {
 
     fn consume(&mut self, amt: usize) {
         match self {
-            Self::Body { ref mut buffer, .. } => {
+            Self::Body { buffer, .. } => {
                 buffer.advance(amt);
             }
             Self::Done { .. } => {}
             Self::Error => {
-                panic!("CompressedDataReader errored");
+                log::error!("CompressedDataReader errored");
             }
         }
     }
@@ -126,11 +120,7 @@ impl<R: DebugBufRead> Read for CompressedDataReader<R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         self.fill_inner()?;
         match self {
-            Self::Body { ref mut buffer, .. } => {
-                let to_write = buffer.remaining().min(buf.len());
-                buffer.copy_to_slice(&mut buf[..to_write]);
-                Ok(to_write)
-            }
+            Self::Body { buffer, .. } => buffer.reader().read(buf),
             Self::Done { .. } => Ok(0),
             Self::Error => Err(io::Error::other("CompressedDataReader errored")),
         }
@@ -175,13 +165,13 @@ impl<R: DebugBufRead> CompressedDataReader<R> {
 #[derive(Debug)]
 pub enum MaybeDecompress<R: DebugBufRead> {
     Raw(R),
-    Decompress(Decompressor<R>),
+    Decompress(Box<Decompressor<R>>),
 }
 
 impl<R: DebugBufRead> MaybeDecompress<R> {
     fn decompress(self) -> io::Result<Self> {
         match self {
-            Self::Raw(r) => Ok(Self::Decompress(Decompressor::from_reader(r)?)),
+            Self::Raw(r) => Ok(Self::Decompress(Box::new(Decompressor::from_reader(r)?))),
             Self::Decompress(_) => {
                 // already decompressing
                 Ok(self)
@@ -208,14 +198,14 @@ impl<R: DebugBufRead> MaybeDecompress<R> {
 impl<R: DebugBufRead> BufRead for MaybeDecompress<R> {
     fn fill_buf(&mut self) -> io::Result<&[u8]> {
         match self {
-            Self::Raw(ref mut r) => r.fill_buf(),
-            Self::Decompress(ref mut r) => r.fill_buf(),
+            Self::Raw(r) => r.fill_buf(),
+            Self::Decompress(r) => r.fill_buf(),
         }
     }
     fn consume(&mut self, amt: usize) {
         match self {
-            Self::Raw(ref mut r) => r.consume(amt),
-            Self::Decompress(ref mut r) => r.consume(amt),
+            Self::Raw(r) => r.consume(amt),
+            Self::Decompress(r) => r.consume(amt),
         }
     }
 }
@@ -223,8 +213,8 @@ impl<R: DebugBufRead> BufRead for MaybeDecompress<R> {
 impl<R: DebugBufRead> Read for MaybeDecompress<R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         match self {
-            Self::Raw(ref mut r) => r.read(buf),
-            Self::Decompress(ref mut r) => r.read(buf),
+            Self::Raw(r) => r.read(buf),
+            Self::Decompress(r) => r.read(buf),
         }
     }
 }

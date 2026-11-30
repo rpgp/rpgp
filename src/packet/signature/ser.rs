@@ -4,10 +4,10 @@ use byteorder::{BigEndian, WriteBytesExt};
 use log::debug;
 
 use crate::{
-    errors::{bail, unimplemented_err, unsupported_err, Result},
+    errors::{Result, bail, ensure_eq, unimplemented_err, unsupported_err},
     packet::{
-        signature::{types::*, SignatureConfig},
         SignatureVersionSpecific, Subpacket, SubpacketData, SubpacketType,
+        signature::{SignatureConfig, types::*},
     },
     ser::Serialize,
 };
@@ -261,7 +261,7 @@ impl Serialize for SubpacketData {
     }
 
     fn write_len(&self) -> usize {
-        let len = match &self {
+        match &self {
             SubpacketData::SignatureCreationTime(d) => d.write_len(),
             SubpacketData::SignatureExpirationTime(d) => d.write_len(),
             SubpacketData::KeyExpirationTime(d) => d.write_len(),
@@ -301,14 +301,20 @@ impl Serialize for SubpacketData {
             SubpacketData::Experimental(_, body) => body.len(),
             SubpacketData::Other(_, body) => body.len(),
             SubpacketData::SignatureTarget(_, _, hash) => 2 + hash.len(),
-        };
-
-        len
+        }
     }
 }
 
 impl Serialize for Subpacket {
     fn to_writer<W: io::Write>(&self, writer: &mut W) -> Result<()> {
+        ensure_eq!(
+            self.len.len(),
+            self.data.write_len() + 1,
+            "Inconsistent Subpacket len field ({}), subpacket data is {}",
+            self.len.len(),
+            self.data.write_len(),
+        );
+
         self.len.to_writer(writer)?;
         writer.write_u8(self.typ().as_u8(self.is_critical))?;
         self.data.to_writer(writer)?;

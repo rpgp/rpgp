@@ -50,6 +50,7 @@ Additionally, it fully supports all functionality required by the [Autocrypt 1.1
 ## Notable Users & Libraries built using rPGP
 
 - [Delta Chat]: Cross-platform messaging app that works over e-mail
+- [GpgFrontend]: Cross-platform OpenPGP desktop app with optional rPGP backend
 - [`debian-packaging`]: A library crate for dealing with Debian packages
 - [`himalaya`]: CLI to manage emails (includes [`pgp-lib`] component)
 - [`oct-git`]: Git signing and verification backend (with a focus on OpenPGP cards)
@@ -75,14 +76,15 @@ Don't see your project here? Please send a PR :)
 use pgp::composed::{Deserializable, Message, SignedPublicKey};
 
 fn main() -> pgp::errors::Result<()> {
-    let (public_key, _headers_public) = SignedPublicKey:: from_armor_file("key.asc")?;
-   
+    let (public_key, _headers_public) = SignedPublicKey::from_armor_file("key.asc")?;
+
     let (mut msg, _headers_msg) = Message::from_armor_file("msg.asc")?;
+    let payload = msg.as_data_string()?;
     if msg.verify(&public_key).is_ok() { // Verify using the primary (NOTE: This is not always the right key!)
         // Signature is correct, print message payload
-        println!("Signed message: {:?}", msg.as_data_string()?);
+        println!("Signed message: {:?}", payload);
     }
-   
+
     Ok(())
 }
 ```
@@ -121,9 +123,9 @@ fn main() -> pgp::errors::Result<()> {
 - `asm`: Enables assembly based optimizations
 - `wasm`: Allows building for wasm
 - `large-rsa`: Allow use of very large RSA keys (raises the limit from 8192 to 16384 bit)
-- `malformed-artifact-compat`: Be lenient towards some types of malformed artifacts (erroneously formed ECDH PKESK; invalidly short first partial body segments). Most users will NOT need this feature, should be disabled by default!
-- `draft-pqc`: Enables implementation of draft-ietf-openpgp-pqc-12 (This is unstable and can have breaking changes in patch releases. DO NOT USE IN PRODUCTION!)
-- `draft-wussler-openpgp-forwarding`: Enables support for the formats from [draft-wussler-openpgp-forwarding](https://datatracker.ietf.org/doc/draft-wussler-openpgp-forwarding/), and decryption of forwarded ECDH Curve25519 OpenPGP messages
+- `malformed-artifact-compat`: Be lenient towards some types of malformed artifacts (erroneously formed ECDH PKESK; invalidly short first partial body segments; embedded signatures that don't round-trip, which are kept verbatim as opaque subpackets so that the enclosing certificate remains importable - the affected subkey binding will not verify). Most users will NOT need this feature, should be disabled by default!
+- `pqc`: Enables implementation of PQC support as specified in RFC 9980 (this feature was previously called `draft-pqc`)
+- `draft-wussler-openpgp-forwarding`: Enables support for the formats and functionality from [draft-wussler-openpgp-forwarding](https://datatracker.ietf.org/doc/draft-wussler-openpgp-forwarding/)
 
 ## Current Status
 
@@ -236,3 +238,4 @@ shall be dual licensed as above, without any additional terms or conditions.
 [`pgp-lib`]: https://crates.io/crates/pgp-lib
 [`prs-lib`]: https://crates.io/crates/prs-lib
 [`voa-openpgp`]: https://crates.io/crates/voa-openpgp
+[GpgFrontend]: https://github.com/saturneric/GpgFrontend

@@ -3,11 +3,11 @@ use std::{io, io::Write};
 use byteorder::WriteBytesExt;
 use bytes::{Buf, Bytes, BytesMut};
 use digest::Digest;
-use zeroize::ZeroizeOnDrop;
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::{
     crypto::checksum,
-    errors::{bail, ensure, unsupported_err, InvalidInputSnafu, Result},
+    errors::{InvalidInputSnafu, Result, bail, ensure, unsupported_err},
     ser::Serialize,
     types::*,
 };
@@ -52,11 +52,17 @@ impl EncryptedSecretParams {
             | S2kParams::Aead { .. }
             | S2kParams::MalleableCfb { .. } => {
                 // 2 octets
-                self.data[self.data.len() - 2..].to_vec()
+                self.data
+                    .last_chunk::<2>()
+                    .map(|c| c.to_vec())
+                    .unwrap_or_default()
             }
             S2kParams::Cfb { .. } => {
                 // 20 octets SHA1
-                self.data[self.data.len() - 20..].to_vec()
+                self.data
+                    .last_chunk::<20>()
+                    .map(|c| c.to_vec())
+                    .unwrap_or_default()
             }
         }
     }
@@ -122,7 +128,7 @@ impl EncryptedSecretParams {
                 let key = md5::Md5::digest(pw.read());
 
                 // Decryption
-                let mut plaintext: BytesMut = self.data.clone().into();
+                let mut plaintext: Zeroizing<Vec<u8>> = self.data.to_vec().into();
                 sym_alg.decrypt_with_iv_regular(&key, iv, &mut plaintext)?;
 
                 // Checksum
@@ -169,17 +175,25 @@ impl EncryptedSecretParams {
                         )?;
 
                         // AEAD decrypt
-                        let mut ciphertext: BytesMut = self.data.clone().into();
+                        let mut plaintext: BytesMut = self.data.clone().into();
 
-                        aead_mode.decrypt_in_place(sym_alg, &okm, nonce, &ad, &mut ciphertext)?;
+                        // CAUTION: The decrypted plaintext gets zeroized *manually*, below!
+                        // The control flow must not be able to branch away before that zeroize call!
+                        // (E.g. error cases must not be raised before zeroize)
+                        aead_mode.decrypt_in_place(sym_alg, &okm, nonce, &ad, &mut plaintext)?;
 
-                        // "ciphertext" now contains the decrypted key material
-                        PlainSecretParams::try_from_reader_no_checksum(
-                            ciphertext.reader(),
+                        // Parse the decrypted key material
+                        let params = PlainSecretParams::try_from_reader_no_checksum(
+                            &plaintext[..],
                             pub_key.version(),
                             alg,
                             pub_key.public_params(),
-                        )
+                        );
+
+                        // Manually zeroize the decrypted BytesMut data
+                        plaintext.zeroize();
+
+                        params
                     }
 
                     _ => bail!("S2K usage AEAD is not allowed with S2K type {:?}", s2k.id()),
@@ -189,7 +203,7 @@ impl EncryptedSecretParams {
                 let key = s2k.derive_key(&pw.read(), sym_alg.key_size())?;
 
                 // Decryption
-                let mut plaintext: BytesMut = self.data.clone().into();
+                let mut plaintext: Zeroizing<Vec<u8>> = self.data.to_vec().into();
                 sym_alg.decrypt_with_iv_regular(key.as_ref(), iv, &mut plaintext)?;
 
                 // Checksum
@@ -200,7 +214,8 @@ impl EncryptedSecretParams {
                     return Err(InvalidInputSnafu.build());
                 }
 
-                let (plaintext, expected_sha1) = plaintext.as_ref().split_at(self.data.len() - 20);
+                let (plaintext, expected_sha1) =
+                    plaintext.as_slice().split_at(self.data.len() - 20);
                 let calculated_sha1 = checksum::calculate_sha1([plaintext])?;
                 if expected_sha1 != calculated_sha1 {
                     return Err(InvalidInputSnafu.build());
@@ -216,7 +231,7 @@ impl EncryptedSecretParams {
                 let key = s2k.derive_key(&pw.read(), sym_alg.key_size())?;
 
                 // Decryption
-                let mut plaintext: BytesMut = self.data.clone().into();
+                let mut plaintext: Zeroizing<Vec<u8>> = self.data.to_vec().into();
                 sym_alg.decrypt_with_iv_regular(key.as_ref(), iv, &mut plaintext)?;
                 if plaintext.len() < 2 {
                     return Err(InvalidInputSnafu.build());
@@ -247,14 +262,14 @@ impl EncryptedSecretParams {
             S2kParams::Unprotected => {
                 panic!("encrypted secret params should not have an unencrypted identifier")
             }
-            S2kParams::LegacyCfb { ref iv, .. } => {
+            S2kParams::LegacyCfb { iv, .. } => {
                 s2k_writer.write_all(iv)?;
             }
             S2kParams::Aead {
                 sym_alg,
                 aead_mode,
                 s2k,
-                ref nonce,
+                nonce,
             } => {
                 s2k_writer.write_u8((*sym_alg).into())?;
                 s2k_writer.write_u8((*aead_mode).into())?;
@@ -266,16 +281,7 @@ impl EncryptedSecretParams {
 
                 s2k_writer.write_all(nonce)?;
             }
-            S2kParams::Cfb {
-                sym_alg,
-                s2k,
-                ref iv,
-            }
-            | S2kParams::MalleableCfb {
-                sym_alg,
-                s2k,
-                ref iv,
-            } => {
+            S2kParams::Cfb { sym_alg, s2k, iv } | S2kParams::MalleableCfb { sym_alg, s2k, iv } => {
                 s2k_writer.write_u8((*sym_alg).into())?;
 
                 if version == KeyVersion::V6 && matches!(self.s2k_params, S2kParams::Cfb { .. }) {
@@ -309,10 +315,10 @@ impl EncryptedSecretParams {
             S2kParams::Unprotected => {
                 panic!("encrypted secret params should not have an unencrypted identifier")
             }
-            S2kParams::LegacyCfb { ref iv, .. } => {
+            S2kParams::LegacyCfb { iv, .. } => {
                 sum += iv.len();
             }
-            S2kParams::Aead { s2k, ref nonce, .. } => {
+            S2kParams::Aead { s2k, nonce, .. } => {
                 sum += 1 + 1;
 
                 if version == KeyVersion::V6 {
@@ -321,7 +327,7 @@ impl EncryptedSecretParams {
                 sum += s2k.write_len();
                 sum += nonce.len();
             }
-            S2kParams::Cfb { s2k, ref iv, .. } | S2kParams::MalleableCfb { s2k, ref iv, .. } => {
+            S2kParams::Cfb { s2k, iv, .. } | S2kParams::MalleableCfb { s2k, iv, .. } => {
                 sum += 1;
                 if version == KeyVersion::V6 && matches!(self.s2k_params, S2kParams::Cfb { .. }) {
                     sum += 1;

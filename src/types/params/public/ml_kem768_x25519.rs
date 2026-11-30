@@ -1,6 +1,6 @@
 use std::io::{self, BufRead};
 
-use ml_kem::{kem::EncapsulationKey, EncodedSizeUser, MlKem768Params};
+use ml_kem::{EncodedSizeUser, MlKem768Params, kem::EncapsulationKey};
 
 use crate::{errors::Result, parsing_reader::BufReadParsing, ser::Serialize};
 
@@ -47,10 +47,9 @@ impl Serialize for MlKem768X25519PublicParams {
 mod tests {
     use ml_kem::{KemCore, MlKem768};
     use proptest::prelude::*;
-    use rand::SeedableRng;
+    use rand::{RngCore, SeedableRng};
 
     use super::*;
-    use crate::crypto::ecc_curve::ECCCurve;
 
     impl Arbitrary for MlKem768X25519PublicParams {
         type Parameters = ();
@@ -59,7 +58,7 @@ mod tests {
         fn arbitrary_with(_args: Self::Parameters) -> Self::Strategy {
             fn from_seed(seed: u64) -> MlKem768X25519PublicParams {
                 let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(seed);
-                let mut secret_key_bytes = [0u8; ECCCurve::Curve25519.secret_key_length()];
+                let mut secret_key_bytes = [0u8; 32];
                 rng.fill_bytes(&mut secret_key_bytes);
 
                 let secret = x25519_dalek::StaticSecret::from(secret_key_bytes);

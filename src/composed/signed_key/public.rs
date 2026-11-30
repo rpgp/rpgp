@@ -5,12 +5,12 @@ use rand::{CryptoRng, Rng};
 
 use crate::{
     armor,
-    composed::{self, signed_key::SignedKeyDetails, ArmorOptions},
+    composed::{self, ArmorOptions, signed_key::SignedKeyDetails},
     crypto::{
         hash::{HashAlgorithm, KnownDigest},
         public_key::PublicKeyAlgorithm,
     },
-    errors::{bail, ensure, ensure_eq, Result},
+    errors::{Result, bail, ensure, ensure_eq},
     packet::{self, Packet, PacketTrait, SignatureType},
     ser::Serialize,
     types::{

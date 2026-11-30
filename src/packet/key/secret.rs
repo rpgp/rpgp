@@ -11,7 +11,7 @@ use crate::{
         hash::{HashAlgorithm, KnownDigest},
         public_key::PublicKeyAlgorithm,
     },
-    errors::{bail, ensure_eq, unsupported_err, Result},
+    errors::{Result, bail, ensure_eq, unsupported_err},
     packet::{
         KeyFlags, PacketHeader, PacketTrait, Signature, SignatureConfig, SignatureType, Subpacket,
         SubpacketData,
@@ -213,6 +213,89 @@ impl SecretSubkey {
 
     pub fn public_key(&self) -> &super::PublicSubkey {
         &self.details
+    }
+
+    /// Given recipient (aka forwarder) and forwardee encryption subkeys, compute proxy transformation parameter.
+    ///
+    /// Note that <https://datatracker.ietf.org/doc/html/draft-wussler-openpgp-forwarding#name-generating-the-forwardee-ke>
+    /// gives extensive guidance on key generation for forwarding setups.
+    /// Users of this function should ensure that their generation of forwarding setups conforms to this guidance.
+    ///
+    /// Caution: The proxy parameter is a sensitive secret, it must be handled securely!
+    /// Also see <https://datatracker.ietf.org/doc/html/draft-wussler-openpgp-forwarding#name-computing-the-proxy-paramet>
+    #[cfg(feature = "draft-wussler-openpgp-forwarding")]
+    pub fn generate_proxy_parameter(
+        &self,
+        forwardee: &SecretSubkey,
+        password_recipient: &Password,
+        password_forwardee: &Password,
+    ) -> Result<crate::types::ForwardingProxyParameter> {
+        self.unlock(
+            password_recipient,
+            |_, unlocked_recipient| match unlocked_recipient {
+                PlainSecretParams::ECDH(crate::crypto::ecdh::SecretKey::Curve25519Legacy(r)) => {
+                    forwardee.unlock(password_forwardee, |_, unlocked_forwardee| {
+                        match unlocked_forwardee {
+                            PlainSecretParams::ECDH(
+                                crate::crypto::ecdh::SecretKey::Curve25519Legacy(f),
+                            ) => Self::compute_proxy_parameter(
+                                zeroize::Zeroizing::new(r.to_bytes_rev()),
+                                zeroize::Zeroizing::new(f.to_bytes_rev()),
+                            ),
+                            _ => bail!("Only ECDH/Curve 25519 forwardee keys are supported"),
+                        }
+                    })?
+                }
+                _ => bail!("Only ECDH/Curve 25519 recipient keys are supported"),
+            },
+        )?
+    }
+
+    /// Given the recipient (aka forwarder) and forwardee private key integers `db` and `dc` (in big endian form),
+    /// compute the proxy transformation parameter.
+    ///
+    /// See <https://www.ietf.org/archive/id/draft-wussler-openpgp-forwarding-00.html#name-computing-the-proxy-paramet>
+    ///
+    /// This implements ComputeProxyParameter( dB, dC );
+    ///
+    /// Input:
+    /// dB - the recipient's private key integer
+    /// dC - the forwardee's private key integer
+    ///
+    /// Output:
+    /// k = dB/dC mod n
+    ///
+    /// (where n is the size of the field of Curve25519)
+    #[cfg(feature = "draft-wussler-openpgp-forwarding")]
+    fn compute_proxy_parameter(
+        mut db: zeroize::Zeroizing<[u8; 32]>,
+        mut dc: zeroize::Zeroizing<[u8; 32]>,
+    ) -> Result<crate::types::ForwardingProxyParameter> {
+        use elliptic_curve::subtle::ConstantTimeEq;
+        use zeroize::Zeroizing;
+
+        // reverse the bytes for little-endian encoding
+        db.reverse();
+        dc.reverse();
+
+        let recipient = Zeroizing::new(curve25519_dalek::Scalar::from_bytes_mod_order(
+            *Zeroizing::new(curve25519_dalek::scalar::clamp_integer(*db)),
+        ));
+        let forwardee = Zeroizing::new(curve25519_dalek::Scalar::from_bytes_mod_order(
+            *Zeroizing::new(curve25519_dalek::scalar::clamp_integer(*dc)),
+        ));
+
+        // ensure forwardee is not zero (precondition for calling `invert`)
+        if forwardee.ct_eq(&curve25519_dalek::Scalar::ZERO).into() {
+            bail!("Forwardee private key is zero");
+        }
+
+        let forwardee_inverted = Zeroizing::new(forwardee.invert());
+
+        // k is implicitly reduced to the group order
+        let k = Zeroizing::new((*recipient) * (*forwardee_inverted));
+
+        Ok(k.to_bytes().into())
     }
 }
 
@@ -564,11 +647,11 @@ fn create_signature(
         PlainSecretParams::X25519(_) => {
             bail!("X25519 can not be used for signing operations")
         }
-        #[cfg(feature = "draft-pqc")]
+        #[cfg(feature = "pqc")]
         PlainSecretParams::MlKem768X25519 { .. } => {
             bail!("ML KEM 768 X25519 can not be used for signing operations")
         }
-        #[cfg(feature = "draft-pqc")]
+        #[cfg(feature = "pqc")]
         PlainSecretParams::MlKem1024X448 { .. } => {
             bail!("ML KEM 1024 X448 can not be used for signing operations")
         }
@@ -581,14 +664,14 @@ fn create_signature(
             };
             priv_key.sign(hash, data)
         }
-        #[cfg(feature = "draft-pqc")]
+        #[cfg(feature = "pqc")]
         PlainSecretParams::MlDsa65Ed25519(ref priv_key) => {
             let PublicParams::MlDsa65Ed25519(_) = pub_params else {
                 bail!("invalid inconsistent key");
             };
             priv_key.sign(hash, data)
         }
-        #[cfg(feature = "draft-pqc")]
+        #[cfg(feature = "pqc")]
         PlainSecretParams::MlDsa87Ed448(ref priv_key) => {
             let PublicParams::MlDsa87Ed448(_) = pub_params else {
                 bail!("invalid inconsistent key");
@@ -601,38 +684,39 @@ fn create_signature(
             };
             priv_key.sign(hash, data)
         }
-        PlainSecretParams::Ed25519Legacy(ref priv_key) => {
-            match pub_params {
-                PublicParams::EdDSALegacy(EddsaLegacyPublicParams::Ed25519 { .. }) => {}
-                PublicParams::EdDSALegacy(EddsaLegacyPublicParams::Unsupported {
-                    curve, ..
-                }) => {
-                    unsupported_err!("curve {} for EdDSA", curve);
-                }
-                _ => {
-                    bail!("invalid inconsistent key");
-                }
+        PlainSecretParams::EdDSALegacy(ref priv_key) => match (priv_key, pub_params) {
+            (
+                crate::crypto::eddsa_legacy::SecretKey::Ed25519(ed25519),
+                PublicParams::EdDSALegacy(EddsaLegacyPublicParams::Ed25519 { .. }),
+            ) => ed25519.sign(hash, data),
+            (
+                crate::crypto::eddsa_legacy::SecretKey::Unsupported { .. },
+                PublicParams::EdDSALegacy(EddsaLegacyPublicParams::Unsupported { curve, .. }),
+            ) => {
+                unsupported_err!("curve {} for EdDSA", curve);
             }
-            priv_key.sign(hash, data)
-        }
+            _ => {
+                bail!("invalid inconsistent key");
+            }
+        },
         PlainSecretParams::Elgamal(_) => {
             unsupported_err!("Elgamal signing");
         }
-        #[cfg(feature = "draft-pqc")]
+        #[cfg(feature = "pqc")]
         PlainSecretParams::SlhDsaShake128s(ref priv_key) => {
             let PublicParams::SlhDsaShake128s(_) = pub_params else {
                 bail!("invalid inconsistent key");
             };
             priv_key.sign(hash, data)
         }
-        #[cfg(feature = "draft-pqc")]
+        #[cfg(feature = "pqc")]
         PlainSecretParams::SlhDsaShake128f(ref priv_key) => {
             let PublicParams::SlhDsaShake128f(_) = pub_params else {
                 bail!("invalid inconsistent key");
             };
             priv_key.sign(hash, data)
         }
-        #[cfg(feature = "draft-pqc")]
+        #[cfg(feature = "pqc")]
         PlainSecretParams::SlhDsaShake256s(ref priv_key) => {
             let PublicParams::SlhDsaShake256s(_) = pub_params else {
                 bail!("invalid inconsistent key");
@@ -751,5 +835,31 @@ mod tests {
         alice_sec
             .sign(&"bar".into(), hash_algo, DATA)
             .expect("failed to sign");
+    }
+
+    #[test]
+    #[cfg(feature = "draft-wussler-openpgp-forwarding")]
+    fn forward_proxy_param_a_1() {
+        // Test vectors from
+        // <https://www.ietf.org/archive/id/draft-wussler-openpgp-forwarding-00.html#name-proxy-parameter>
+
+        let rec_integer =
+            hex::decode("5989216365053dcf9e35a04b2a1fc19b83328426be6bb7d0a2ae78105e2e3188")
+                .expect("decode");
+        let forw_integer =
+            hex::decode("684da6225bcd44d880168fc5bec7d2f746217f014c8019005f144cc148f16a00")
+                .expect("decode");
+
+        let k = crate::packet::SecretSubkey::compute_proxy_parameter(
+            zeroize::Zeroizing::new(rec_integer.try_into().unwrap()),
+            zeroize::Zeroizing::new(forw_integer.try_into().unwrap()),
+        )
+        .expect("compute_proxy_parameter");
+
+        assert_eq!(
+            hex::decode("e89786987c3a3ec761a679bc372cd11a425eda72bd5265d78ad0f5f32ee64f02")
+                .unwrap(),
+            k.as_ref(),
+        );
     }
 }

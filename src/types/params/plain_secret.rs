@@ -10,24 +10,24 @@ use log::debug;
 use sha2::Sha256;
 use zeroize::{ZeroizeOnDrop, Zeroizing};
 
-#[cfg(feature = "draft-pqc")]
+#[cfg(feature = "pqc")]
 use crate::crypto::{
-    ml_dsa65_ed25519, ml_dsa87_ed448, ml_kem1024_x448, ml_kem768_x25519, slh_dsa_shake128f,
+    ml_dsa65_ed25519, ml_dsa87_ed448, ml_kem768_x25519, ml_kem1024_x448, slh_dsa_shake128f,
     slh_dsa_shake128s, slh_dsa_shake256s,
 };
 use crate::{
     composed::{PlainSessionKey, RawSessionKey},
     crypto::{
-        aead::AeadAlgorithm, checksum, dsa, ecc_curve::ECCCurve, ecdh, ecdsa, ed25519, ed448,
-        elgamal, public_key::PublicKeyAlgorithm, rsa, sym::SymmetricKeyAlgorithm, x25519, x448,
-        Decryptor,
+        Decryptor, aead::AeadAlgorithm, checksum, dsa, ecc_curve::ECCCurve, ecdh, ecdsa, ed448,
+        ed25519, eddsa_legacy, elgamal, public_key::PublicKeyAlgorithm, rsa,
+        sym::SymmetricKeyAlgorithm, x448, x25519,
     },
-    errors::{bail, ensure, ensure_eq, unimplemented_err, unsupported_err, Result},
+    errors::{Result, bail, ensure, ensure_eq, unimplemented_err, unsupported_err},
     parsing_reader::BufReadParsing,
     ser::Serialize,
     types::{
-        EcdhPublicParams, EncryptedSecretParams, EskType, KeyDetails, KeyVersion, Mpi, PkeskBytes,
-        PublicParams, S2kParams, StringToKey, Tag,
+        EcdhPublicParams, EddsaLegacyPublicParams, EncryptedSecretParams, EskType, KeyDetails,
+        KeyVersion, Mpi, PkeskBytes, PublicParams, S2kParams, StringToKey, Tag,
     },
     util::TeeWriter,
 };
@@ -40,24 +40,24 @@ pub enum PlainSecretParams {
     ECDSA(ecdsa::SecretKey),
     ECDH(ecdh::SecretKey),
     Ed25519(ed25519::SecretKey),
-    Ed25519Legacy(ed25519::SecretKey),
+    EdDSALegacy(eddsa_legacy::SecretKey),
     X25519(x25519::SecretKey),
-    #[cfg(feature = "draft-pqc")]
+    #[cfg(feature = "pqc")]
     MlKem768X25519(ml_kem768_x25519::SecretKey),
-    #[cfg(feature = "draft-pqc")]
+    #[cfg(feature = "pqc")]
     MlKem1024X448(ml_kem1024_x448::SecretKey),
-    #[cfg(feature = "draft-pqc")]
+    #[cfg(feature = "pqc")]
     MlDsa65Ed25519(ml_dsa65_ed25519::SecretKey),
-    #[cfg(feature = "draft-pqc")]
+    #[cfg(feature = "pqc")]
     MlDsa87Ed448(ml_dsa87_ed448::SecretKey),
     Elgamal(elgamal::SecretKey),
     X448(x448::SecretKey),
     Ed448(ed448::SecretKey),
-    #[cfg(feature = "draft-pqc")]
+    #[cfg(feature = "pqc")]
     SlhDsaShake128s(slh_dsa_shake128s::SecretKey),
-    #[cfg(feature = "draft-pqc")]
+    #[cfg(feature = "pqc")]
     SlhDsaShake128f(slh_dsa_shake128f::SecretKey),
-    #[cfg(feature = "draft-pqc")]
+    #[cfg(feature = "pqc")]
     SlhDsaShake256s(slh_dsa_shake256s::SecretKey),
     Unknown {
         #[zeroize(skip)]
@@ -144,16 +144,31 @@ impl PlainSecretParams {
                 let key = crate::crypto::ecdsa::SecretKey::try_from_mpi(pub_params, secret)?;
                 Self::ECDSA(key)
             }
-            (PublicKeyAlgorithm::EdDSALegacy, PublicParams::EdDSALegacy(_pub_params)) => {
+            (
+                PublicKeyAlgorithm::EdDSALegacy,
+                PublicParams::EdDSALegacy(EddsaLegacyPublicParams::Ed25519 { .. }),
+            ) => {
                 let secret = Mpi::try_from_reader(i)?;
 
-                const SIZE: usize = ECCCurve::Ed25519.secret_key_length();
+                const SIZE: usize = ECCCurve::Ed25519Legacy.secret_key_length();
                 let secret = pad_key::<SIZE>(secret.as_ref())?;
                 let key = crate::crypto::ed25519::SecretKey::try_from_bytes(
                     secret,
                     crate::crypto::ed25519::Mode::EdDSALegacy,
                 )?;
-                Self::Ed25519Legacy(key)
+                Self::EdDSALegacy(crate::crypto::eddsa_legacy::SecretKey::Ed25519(key))
+            }
+            (
+                PublicKeyAlgorithm::EdDSALegacy,
+                PublicParams::EdDSALegacy(EddsaLegacyPublicParams::Unsupported { curve, .. }),
+            ) => {
+                let secret = Mpi::try_from_reader(i)?;
+
+                let opaque = Bytes::from(secret.to_bytes()?).into();
+                Self::EdDSALegacy(crate::crypto::eddsa_legacy::SecretKey::Unsupported {
+                    curve: curve.clone(),
+                    opaque,
+                })
             }
             (PublicKeyAlgorithm::Ed25519, PublicParams::Ed25519(_pub_params)) => {
                 let secret = i.read_arr::<32>()?;
@@ -178,7 +193,7 @@ impl PlainSecretParams {
                 let key = crate::crypto::x448::SecretKey::try_from_bytes(s)?;
                 Self::X448(key)
             }
-            #[cfg(feature = "draft-pqc")]
+            #[cfg(feature = "pqc")]
             (PublicKeyAlgorithm::MlKem768X25519, PublicParams::MlKem768X25519(_)) => {
                 // X25519
                 let x = i.read_arr::<32>()?;
@@ -188,7 +203,7 @@ impl PlainSecretParams {
                 let key = crate::crypto::ml_kem768_x25519::SecretKey::try_from_bytes(x, ml_kem)?;
                 Self::MlKem768X25519(key)
             }
-            #[cfg(feature = "draft-pqc")]
+            #[cfg(feature = "pqc")]
             (PublicKeyAlgorithm::MlKem1024X448, PublicParams::MlKem1024X448(_)) => {
                 // X448
                 let x = i.read_arr::<56>()?;
@@ -211,7 +226,7 @@ impl PlainSecretParams {
                     pub_params: pub_params.clone(),
                 }
             }
-            #[cfg(feature = "draft-pqc")]
+            #[cfg(feature = "pqc")]
             (PublicKeyAlgorithm::MlDsa65Ed25519, PublicParams::MlDsa65Ed25519(_)) => {
                 // ed25519
                 let ed = i.read_arr::<32>()?;
@@ -221,7 +236,7 @@ impl PlainSecretParams {
                 let key = crate::crypto::ml_dsa65_ed25519::SecretKey::try_from_bytes(ed, ml_dsa)?;
                 Self::MlDsa65Ed25519(key)
             }
-            #[cfg(feature = "draft-pqc")]
+            #[cfg(feature = "pqc")]
             (PublicKeyAlgorithm::MlDsa87Ed448, PublicParams::MlDsa87Ed448(_)) => {
                 // ed448
                 let ed = i.read_arr::<57>()?;
@@ -232,19 +247,19 @@ impl PlainSecretParams {
                     crate::crypto::ml_dsa87_ed448::SecretKey::try_from_bytes(ed, ml_dsa_seed)?;
                 Self::MlDsa87Ed448(key)
             }
-            #[cfg(feature = "draft-pqc")]
+            #[cfg(feature = "pqc")]
             (PublicKeyAlgorithm::SlhDsaShake128s, PublicParams::SlhDsaShake128s(_)) => {
                 let secret = i.read_arr::<64>()?;
                 let key = crate::crypto::slh_dsa_shake128s::SecretKey::try_from_bytes(secret)?;
                 Self::SlhDsaShake128s(key)
             }
-            #[cfg(feature = "draft-pqc")]
+            #[cfg(feature = "pqc")]
             (PublicKeyAlgorithm::SlhDsaShake128f, PublicParams::SlhDsaShake128f(_)) => {
                 let secret = i.read_arr::<64>()?;
                 let key = crate::crypto::slh_dsa_shake128f::SecretKey::try_from_bytes(secret)?;
                 Self::SlhDsaShake128f(key)
             }
-            #[cfg(feature = "draft-pqc")]
+            #[cfg(feature = "pqc")]
             (PublicKeyAlgorithm::SlhDsaShake256s, PublicParams::SlhDsaShake256s(_)) => {
                 let secret = i.read_arr::<128>()?;
                 let key = crate::crypto::slh_dsa_shake256s::SecretKey::try_from_bytes(secret)?;
@@ -409,13 +424,13 @@ impl PlainSecretParams {
         K: KeyDetails,
     {
         let decrypted_key = match (self, values) {
-            (PlainSecretParams::RSA(ref priv_key), PkeskBytes::Rsa { mpi }) => {
+            (PlainSecretParams::RSA(priv_key), PkeskBytes::Rsa { mpi }) => {
                 priv_key.decrypt(&mpi.to_owned())?
             }
             (PlainSecretParams::DSA(_), _) => bail!("DSA is only used for signing"),
             (PlainSecretParams::ECDSA(_), _) => bail!("ECDSA is only used for signing"),
             (
-                PlainSecretParams::ECDH(ref priv_key),
+                PlainSecretParams::ECDH(priv_key),
                 PkeskBytes::Ecdh {
                     public_point,
                     encrypted_session_key,
@@ -426,7 +441,7 @@ impl PlainSecretParams {
                 };
 
                 let (hash, alg_sym) = match params {
-                    EcdhPublicParams::Curve25519 { hash, alg_sym, .. } => (hash, alg_sym),
+                    EcdhPublicParams::Curve25519Legacy { hash, alg_sym, .. } => (hash, alg_sym),
                     EcdhPublicParams::P256 { hash, alg_sym, .. } => (hash, alg_sym),
                     EcdhPublicParams::P384 { hash, alg_sym, .. } => (hash, alg_sym),
                     EcdhPublicParams::P521 { hash, alg_sym, .. } => (hash, alg_sym),
@@ -447,7 +462,7 @@ impl PlainSecretParams {
                 let mut fingerprint = recipient_fp.as_bytes(); // normally: the recipient fp
 
                 #[cfg(feature = "draft-wussler-openpgp-forwarding")]
-                if let EcdhPublicParams::Curve25519 {
+                if let EcdhPublicParams::Curve25519Legacy {
                     ecdh_kdf_type:
                         crate::types::EcdhKdfType::Replaced {
                             replacement_fingerprint,
@@ -471,7 +486,7 @@ impl PlainSecretParams {
             }
 
             (
-                PlainSecretParams::X25519(ref priv_key),
+                PlainSecretParams::X25519(priv_key),
                 PkeskBytes::X25519 {
                     ephemeral,
                     session_key,
@@ -501,9 +516,9 @@ impl PlainSecretParams {
                     _ => bail!("unexpected: sym_alg {:?} for {:?}", sym_alg, typ),
                 };
             }
-            #[cfg(feature = "draft-pqc")]
+            #[cfg(feature = "pqc")]
             (
-                PlainSecretParams::MlKem768X25519(ref priv_key),
+                PlainSecretParams::MlKem768X25519(priv_key),
                 PkeskBytes::MlKem768X25519 {
                     ecdh_ciphertext: ephemeral,
                     ml_kem_ciphertext,
@@ -536,9 +551,9 @@ impl PlainSecretParams {
                     _ => bail!("unexpected: sym_alg {:?} for {:?}", sym_alg, typ),
                 };
             }
-            #[cfg(feature = "draft-pqc")]
+            #[cfg(feature = "pqc")]
             (
-                PlainSecretParams::MlKem1024X448(ref priv_key),
+                PlainSecretParams::MlKem1024X448(priv_key),
                 PkeskBytes::MlKem1024X448 {
                     ecdh_ciphertext: ephemeral,
                     ml_kem_ciphertext,
@@ -572,7 +587,7 @@ impl PlainSecretParams {
                 };
             }
             (
-                PlainSecretParams::X448(ref priv_key),
+                PlainSecretParams::X448(priv_key),
                 PkeskBytes::X448 {
                     ephemeral,
                     session_key,
@@ -580,7 +595,7 @@ impl PlainSecretParams {
                 },
             ) => {
                 // Recipient public key (56 bytes)
-                let PublicParams::X448(ref params) = recipient.public_params() else {
+                let PublicParams::X448(params) = recipient.public_params() else {
                     bail!(
                         "Unexpected recipient public_params {:?} for X448",
                         recipient.public_params()
@@ -612,7 +627,10 @@ impl PlainSecretParams {
 
         match typ {
             EskType::V3_4 => {
-                let sym_alg = SymmetricKeyAlgorithm::from(decrypted_key[0]);
+                let Some((&sym_alg, rest)) = decrypted_key.split_first() else {
+                    bail!("unexpected decrypted_key length (0) for V3/4 ESK");
+                };
+                let sym_alg = SymmetricKeyAlgorithm::from(sym_alg);
                 ensure!(
                     sym_alg != SymmetricKeyAlgorithm::Plaintext,
                     "session key algorithm cannot be plaintext"
@@ -629,30 +647,26 @@ impl PlainSecretParams {
                     sym_alg
                 );
 
-                let key: RawSessionKey = decrypted_key[1..=key_size].into();
-                let checksum = decrypted_key[key_size + 1..key_size + 3]
-                    .try_into()
-                    .expect("fixed size");
+                let Some((key, checksum)) = rest.split_last_chunk::<2>() else {
+                    bail!("decrypted_key is missing its checksum");
+                };
+                let key: RawSessionKey = key.into();
 
-                checksum::simple(checksum, key.as_ref())?;
+                checksum::simple(*checksum, key.as_ref())?;
 
                 Ok(PlainSessionKey::V3_4 { key, sym_alg })
             }
 
             EskType::V6 => {
-                let len = decrypted_key.len();
+                let Some((key, checksum)) = decrypted_key.split_last_chunk::<2>() else {
+                    bail!(
+                        "unexpected decrypted_key length ({}) for V6 ESK",
+                        decrypted_key.len()
+                    );
+                };
+                let key: RawSessionKey = key.into();
 
-                // ensure minimal length so that we don't panic in the slice splitting, below
-                ensure!(
-                    len >= 2,
-                    "unexpected decrypted_key length ({}) for V6 ESK",
-                    len,
-                );
-
-                let key: RawSessionKey = decrypted_key[0..len - 2].into();
-                let checksum = decrypted_key[len - 2..].try_into().expect("fixed size");
-
-                checksum::simple(checksum, key.as_ref())?;
+                checksum::simple(*checksum, key.as_ref())?;
 
                 Ok(PlainSessionKey::V6 { key })
             }
@@ -718,40 +732,40 @@ impl PlainSecretParams {
             PlainSecretParams::Ed25519(key) => {
                 key.to_writer(writer)?;
             }
-            #[cfg(feature = "draft-pqc")]
+            #[cfg(feature = "pqc")]
             PlainSecretParams::MlKem768X25519(key) => {
                 key.to_writer(writer)?;
             }
-            #[cfg(feature = "draft-pqc")]
+            #[cfg(feature = "pqc")]
             PlainSecretParams::MlKem1024X448(key) => {
                 key.to_writer(writer)?;
             }
             PlainSecretParams::Ed448(key) => {
                 key.to_writer(writer)?;
             }
-            PlainSecretParams::Ed25519Legacy(key) => {
+            PlainSecretParams::EdDSALegacy(key) => {
                 key.to_writer(writer)?;
             }
             PlainSecretParams::X448(key) => {
                 key.to_writer(writer)?;
             }
-            #[cfg(feature = "draft-pqc")]
+            #[cfg(feature = "pqc")]
             PlainSecretParams::MlDsa65Ed25519(key) => {
                 key.to_writer(writer)?;
             }
-            #[cfg(feature = "draft-pqc")]
+            #[cfg(feature = "pqc")]
             PlainSecretParams::MlDsa87Ed448(key) => {
                 key.to_writer(writer)?;
             }
-            #[cfg(feature = "draft-pqc")]
+            #[cfg(feature = "pqc")]
             PlainSecretParams::SlhDsaShake128s(key) => {
                 key.to_writer(writer)?;
             }
-            #[cfg(feature = "draft-pqc")]
+            #[cfg(feature = "pqc")]
             PlainSecretParams::SlhDsaShake128f(key) => {
                 key.to_writer(writer)?;
             }
-            #[cfg(feature = "draft-pqc")]
+            #[cfg(feature = "pqc")]
             PlainSecretParams::SlhDsaShake256s(key) => {
                 key.to_writer(writer)?;
             }
@@ -771,23 +785,23 @@ impl PlainSecretParams {
             PlainSecretParams::ECDSA(key) => key.write_len(),
             PlainSecretParams::ECDH(key) => key.write_len(),
             PlainSecretParams::Ed25519(key) => key.write_len(),
-            PlainSecretParams::Ed25519Legacy(key) => key.write_len(),
+            PlainSecretParams::EdDSALegacy(key) => key.write_len(),
             PlainSecretParams::X25519(key) => key.write_len(),
             PlainSecretParams::Ed448(key) => key.write_len(),
             PlainSecretParams::X448(key) => key.write_len(),
-            #[cfg(feature = "draft-pqc")]
+            #[cfg(feature = "pqc")]
             PlainSecretParams::MlKem768X25519(key) => key.write_len(),
-            #[cfg(feature = "draft-pqc")]
+            #[cfg(feature = "pqc")]
             PlainSecretParams::MlKem1024X448(key) => key.write_len(),
-            #[cfg(feature = "draft-pqc")]
+            #[cfg(feature = "pqc")]
             PlainSecretParams::MlDsa65Ed25519(key) => key.write_len(),
-            #[cfg(feature = "draft-pqc")]
+            #[cfg(feature = "pqc")]
             PlainSecretParams::MlDsa87Ed448(key) => key.write_len(),
-            #[cfg(feature = "draft-pqc")]
+            #[cfg(feature = "pqc")]
             PlainSecretParams::SlhDsaShake128s(key) => key.write_len(),
-            #[cfg(feature = "draft-pqc")]
+            #[cfg(feature = "pqc")]
             PlainSecretParams::SlhDsaShake128f(key) => key.write_len(),
-            #[cfg(feature = "draft-pqc")]
+            #[cfg(feature = "pqc")]
             PlainSecretParams::SlhDsaShake256s(key) => key.write_len(),
             PlainSecretParams::Unknown { data, .. } => data.len(),
         }
@@ -866,7 +880,7 @@ mod tests {
                 PublicKeyAlgorithm::EdDSALegacy => any::<ed25519::SecretKey>()
                     .prop_map(|mut key| {
                         key.mode = ed25519::Mode::EdDSALegacy;
-                        PlainSecretParams::Ed25519Legacy(key)
+                        PlainSecretParams::EdDSALegacy(eddsa_legacy::SecretKey::Ed25519(key))
                     })
                     .boxed(),
                 PublicKeyAlgorithm::Ed25519 => any::<ed25519::SecretKey>()
@@ -884,43 +898,43 @@ mod tests {
                 PublicKeyAlgorithm::Ed448 => any::<crate::crypto::ed448::SecretKey>()
                     .prop_map(PlainSecretParams::Ed448)
                     .boxed(),
-                #[cfg(feature = "draft-pqc")]
+                #[cfg(feature = "pqc")]
                 PublicKeyAlgorithm::MlKem768X25519 => {
                     any::<crate::crypto::ml_kem768_x25519::SecretKey>()
                         .prop_map(PlainSecretParams::MlKem768X25519)
                         .boxed()
                 }
-                #[cfg(feature = "draft-pqc")]
+                #[cfg(feature = "pqc")]
                 PublicKeyAlgorithm::MlKem1024X448 => {
                     any::<crate::crypto::ml_kem1024_x448::SecretKey>()
                         .prop_map(PlainSecretParams::MlKem1024X448)
                         .boxed()
                 }
-                #[cfg(feature = "draft-pqc")]
+                #[cfg(feature = "pqc")]
                 PublicKeyAlgorithm::MlDsa65Ed25519 => {
                     any::<crate::crypto::ml_dsa65_ed25519::SecretKey>()
                         .prop_map(PlainSecretParams::MlDsa65Ed25519)
                         .boxed()
                 }
-                #[cfg(feature = "draft-pqc")]
+                #[cfg(feature = "pqc")]
                 PublicKeyAlgorithm::MlDsa87Ed448 => {
                     any::<crate::crypto::ml_dsa87_ed448::SecretKey>()
                         .prop_map(PlainSecretParams::MlDsa87Ed448)
                         .boxed()
                 }
-                #[cfg(feature = "draft-pqc")]
+                #[cfg(feature = "pqc")]
                 PublicKeyAlgorithm::SlhDsaShake128s => {
                     any::<crate::crypto::slh_dsa_shake128s::SecretKey>()
                         .prop_map(PlainSecretParams::SlhDsaShake128s)
                         .boxed()
                 }
-                #[cfg(feature = "draft-pqc")]
+                #[cfg(feature = "pqc")]
                 PublicKeyAlgorithm::SlhDsaShake128f => {
                     any::<crate::crypto::slh_dsa_shake128f::SecretKey>()
                         .prop_map(PlainSecretParams::SlhDsaShake128f)
                         .boxed()
                 }
-                #[cfg(feature = "draft-pqc")]
+                #[cfg(feature = "pqc")]
                 PublicKeyAlgorithm::SlhDsaShake256s => {
                     any::<crate::crypto::slh_dsa_shake256s::SecretKey>()
                         .prop_map(PlainSecretParams::SlhDsaShake256s)

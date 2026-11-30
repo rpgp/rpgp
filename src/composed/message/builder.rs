@@ -5,21 +5,20 @@ use std::{
 };
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use crc24::Crc24Hasher;
 use generic_array::typenum::U64;
 use log::debug;
 use rand::{CryptoRng, Rng};
 
 use super::{ArmorOptions, RawSessionKey};
 use crate::{
-    armor,
+    armor::{self, Crc24Hasher},
     composed::Esk,
     crypto::{
         aead::{AeadAlgorithm, ChunkSize},
         hash::HashAlgorithm,
         sym::SymmetricKeyAlgorithm,
     },
-    errors::{bail, ensure, ensure_eq, Result},
+    errors::{Result, bail, ensure, ensure_eq},
     line_writer::{LineBreak, LineWriter},
     packet::{
         CompressedDataGenerator, DataMode, LiteralDataGenerator, LiteralDataHeader,
@@ -29,10 +28,10 @@ use crate::{
     },
     ser::Serialize,
     types::{
-        CompressionAlgorithm, EncryptionKey, Fingerprint, KeyId, KeyVersion, PacketHeaderVersion,
+        CompressionAlgorithm, EncryptionKey, Fingerprint, KeyVersion, PacketHeaderVersion,
         PacketLength, Password, SigningKey, StringToKey, Tag, Timestamp,
     },
-    util::{fill_buffer, TeeWriter},
+    util::{TeeWriter, fill_buffer},
 };
 
 pub type DummyReader = std::io::Cursor<Vec<u8>>;
@@ -445,11 +444,13 @@ impl<R: Read> Builder<'_, R, EncryptionSeipdV1> {
         E: EncryptionKey,
     {
         // Encrypt (asym) the session key using the provided public key.
+        let anonymous = false;
         let pkes = PublicKeyEncryptedSessionKey::from_session_key_v3(
             &mut rng,
             &self.encryption.session_key,
             self.encryption.sym_alg,
             enc,
+            anonymous,
         )?;
         self.encryption.pub_esks.push(pkes);
         Ok(self)
@@ -464,16 +465,14 @@ impl<R: Read> Builder<'_, R, EncryptionSeipdV1> {
         E: EncryptionKey,
     {
         // Encrypt (asym) the session key using the provided public key.
-        let mut pkes = PublicKeyEncryptedSessionKey::from_session_key_v3(
+        let anonymous = true;
+        let pkes = PublicKeyEncryptedSessionKey::from_session_key_v3(
             &mut rng,
             &self.encryption.session_key,
             self.encryption.sym_alg,
             enc,
+            anonymous,
         )?;
-        // Blank out the recipient id
-        if let PublicKeyEncryptedSessionKey::V3 { id, .. } = &mut pkes {
-            *id = KeyId::WILDCARD;
-        }
 
         self.encryption.pub_esks.push(pkes);
         Ok(self)
@@ -610,10 +609,12 @@ impl<R: Read> Builder<'_, R, EncryptionSeipdV2> {
         E: EncryptionKey,
     {
         // Encrypt (asym) the session key using the provided public key.
+        let anonymous = false;
         let pkes = PublicKeyEncryptedSessionKey::from_session_key_v6(
             &mut rng,
             &self.encryption.session_key,
             enc,
+            anonymous,
         )?;
         self.encryption.pub_esks.push(pkes);
         Ok(self)
@@ -628,15 +629,13 @@ impl<R: Read> Builder<'_, R, EncryptionSeipdV2> {
         E: EncryptionKey,
     {
         // Encrypt (asym) the session key using the provided public key.
-        let mut pkes = PublicKeyEncryptedSessionKey::from_session_key_v6(
+        let anonymous = true;
+        let pkes = PublicKeyEncryptedSessionKey::from_session_key_v6(
             &mut rng,
             &self.encryption.session_key,
             enc,
+            anonymous,
         )?;
-        // Blank out the recipient id
-        if let PublicKeyEncryptedSessionKey::V6 { fingerprint, .. } = &mut pkes {
-            *fingerprint = None;
-        }
 
         self.encryption.pub_esks.push(pkes);
         Ok(self)
@@ -1229,30 +1228,27 @@ fn encrypt_write<R: std::io::Read, W: std::io::Write>(
             let mut is_first = true;
 
             loop {
-                let (length, mut buf) = if is_first {
+                let (length, read) = if is_first {
                     let read = fill_buffer(&mut encrypted, &mut buffer, Some(first_chunk_size))?;
                     if read < first_chunk_size {
                         // finished reading, all data fits into a single chunk
                         let size = (read + config_len).try_into()?;
                         debug!("single chunk of size {size}");
-                        (PacketLength::Fixed(size), &buffer[..read])
+                        (PacketLength::Fixed(size), read)
                     } else {
-                        (
-                            PacketLength::Partial(partial_chunk_size.try_into()?),
-                            &buffer[..read],
-                        )
+                        (PacketLength::Partial(partial_chunk_size.try_into()?), read)
                     }
                 } else {
                     let read = fill_buffer(&mut encrypted, &mut buffer, Some(partial_chunk_size))?;
                     if read < partial_chunk_size {
                         // last chunk
-                        (PacketLength::Fixed(read.try_into()?), &buffer[..read])
+                        (PacketLength::Fixed(read.try_into()?), read)
                     } else {
-                        (
-                            PacketLength::Partial(partial_chunk_size.try_into()?),
-                            &buffer[..read],
-                        )
+                        (PacketLength::Partial(partial_chunk_size.try_into()?), read)
                     }
+                };
+                let Some(mut buf) = buffer.get(..read) else {
+                    bail!("read more than the buffer holds");
                 };
 
                 if is_first {
@@ -1342,7 +1338,10 @@ impl<R: std::io::Read> std::io::Read for SignatureHashers<R> {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         let read = self.source.read(buf)?;
 
-        self.update_hashers(&buf[..read]);
+        let data = buf
+            .get(..read)
+            .ok_or_else(|| std::io::Error::other("read more than the buffer holds"))?;
+        self.update_hashers(data);
 
         Ok(read)
     }
@@ -1365,7 +1364,7 @@ impl<'a, R: std::io::Read> SignGenerator<'a, R> {
         let mut configs = VecDeque::with_capacity(prep.len());
         let mut sign_hashers = VecDeque::with_capacity(prep.len());
         let mut ops = VecDeque::with_capacity(prep.len());
-        for ((config, op), signer) in prep.into_iter().zip(signers.into_iter()) {
+        for ((config, op), signer) in prep.into_iter().zip(signers) {
             ops.push_back(op);
             sign_hashers.push_back(config.into_hasher()?);
             configs.push_back(signer);
@@ -1443,8 +1442,7 @@ impl<R: std::io::Read> std::io::Read for SignGenerator<'_, R> {
                         }
                     }
 
-                    let to_write = buf.len().min(buffer.remaining());
-                    buffer.copy_to_slice(&mut buf[..to_write]);
+                    let to_write = (&mut buffer).reader().read(buf)?;
 
                     self.state = State::Ops {
                         ops,
@@ -1510,8 +1508,7 @@ impl<R: std::io::Read> std::io::Read for SignGenerator<'_, R> {
                         }
                     }
 
-                    let to_write = buf.len().min(buffer.remaining());
-                    buffer.copy_to_slice(&mut buf[..to_write]);
+                    let to_write = (&mut buffer).reader().read(buf)?;
 
                     self.state = State::Signatures {
                         buffer,
@@ -1539,8 +1536,8 @@ mod tests {
         },
         crypto::sym::SymmetricKeyAlgorithm,
         packet::SubpacketType,
-        types::{DecryptionKey, EskType, KeyDetails, Timestamp},
-        util::test::{check_strings, random_string, ChaosReader},
+        types::{DecryptionKey, EskType, KeyDetails, KeyId, Timestamp},
+        util::test::{ChaosReader, check_strings, random_string},
     };
 
     #[test]
@@ -1587,7 +1584,14 @@ mod tests {
 
             assert!(decrypted.is_literal());
 
-            assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decrypted
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
             assert_eq!(&decrypted.as_data_vec().unwrap(), &buf);
         }
     }
@@ -1628,7 +1632,14 @@ mod tests {
 
             assert!(decrypted.is_literal());
 
-            assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decrypted
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
             assert_eq!(&decrypted.as_data_vec().unwrap(), &buf);
         }
     }
@@ -1670,7 +1681,14 @@ mod tests {
 
                 assert!(decrypted.is_literal());
 
-                assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+                assert_eq!(
+                    decrypted
+                        .literal_data_header()
+                        .unwrap()
+                        .unwrap()
+                        .file_name(),
+                    ""
+                );
                 assert_eq!(&decrypted.as_data_vec().unwrap(), &buf);
             }
         }
@@ -1711,7 +1729,14 @@ mod tests {
 
             assert!(decrypted.is_literal());
 
-            assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decrypted
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
             assert_eq!(&decrypted.as_data_vec().unwrap(), &buf);
         }
     }
@@ -1741,7 +1766,14 @@ mod tests {
 
             assert!(decrypted.is_literal());
 
-            assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decrypted
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
             assert_eq!(&decrypted.as_data_vec().unwrap(), &buf);
         }
     }
@@ -1783,7 +1815,14 @@ mod tests {
 
             assert!(decrypted.is_literal());
 
-            assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decrypted
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
             assert_eq!(&decrypted.as_data_vec().unwrap(), &buf);
         }
     }
@@ -1840,7 +1879,14 @@ mod tests {
                 message.decrypt_the_ring(ring, false).expect("decryption");
             assert!(decrypted.is_literal());
 
-            assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decrypted
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
             assert_eq!(&decrypted.as_data_vec().unwrap(), &buf);
 
             dbg!(&result);
@@ -1876,7 +1922,14 @@ mod tests {
 
             assert!(decrypted.is_literal());
 
-            assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decrypted
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
 
             check_strings(
                 decrypted.as_data_string().unwrap(),
@@ -1920,7 +1973,14 @@ mod tests {
 
             assert!(decrypted.is_literal());
 
-            assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decrypted
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
 
             check_strings(
                 decrypted.as_data_string().unwrap(),
@@ -1974,7 +2034,14 @@ mod tests {
 
             assert!(decrypted.is_literal());
 
-            assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decrypted
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
 
             check_strings(
                 decrypted.as_data_string().unwrap(),
@@ -2024,7 +2091,10 @@ mod tests {
             assert!(message.is_one_pass_signed());
             message.verify(skey.public_key()).expect("signed");
 
-            assert_eq!(message.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                message.literal_data_header().unwrap().unwrap().file_name(),
+                ""
+            );
         }
     }
 
@@ -2087,7 +2157,10 @@ mod tests {
             assert!(message.is_one_pass_signed());
             message.verify(skey.public_key()).expect("signed");
 
-            assert_eq!(message.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                message.literal_data_header().unwrap().unwrap().file_name(),
+                ""
+            );
         }
     }
 
@@ -2131,7 +2204,14 @@ mod tests {
 
             assert!(decrypted.is_literal());
 
-            assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decrypted
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
             assert_eq!(&decrypted.as_data_vec().unwrap(), &buf);
         }
     }
@@ -2196,7 +2276,14 @@ mod tests {
             );
             decompressed.verify(skey.public_key()).expect("signed");
 
-            assert_eq!(decompressed.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decompressed
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
         }
     }
 
@@ -2207,8 +2294,8 @@ mod tests {
     }
 
     #[test]
-    fn utf8_reader_partial_size_compression_zip_roundtrip_public_key_x25519_seipdv2_sign_twice(
-    ) -> TestResult {
+    fn utf8_reader_partial_size_compression_zip_roundtrip_public_key_x25519_seipdv2_sign_twice()
+    -> TestResult {
         let _ = pretty_env_logger::try_init();
         let mut rng = ChaCha20Rng::seed_from_u64(1);
 
@@ -2294,15 +2381,22 @@ mod tests {
                 assert!(matches!(res[0], VerificationResult::Valid(_)));
                 assert!(matches!(res[1], VerificationResult::Valid(_)));
 
-                assert_eq!(decompressed.literal_data_header().unwrap().file_name(), "");
+                assert_eq!(
+                    decompressed
+                        .literal_data_header()
+                        .unwrap()
+                        .unwrap()
+                        .file_name(),
+                    ""
+                );
             }
         }
         Ok(())
     }
 
     #[test]
-    fn utf8_reader_partial_size_compression_zip_roundtrip_no_encryption_seipdv2_sign_twice(
-    ) -> TestResult {
+    fn utf8_reader_partial_size_compression_zip_roundtrip_no_encryption_seipdv2_sign_twice()
+    -> TestResult {
         let _ = pretty_env_logger::try_init();
         let mut rng = ChaCha20Rng::seed_from_u64(1);
 
@@ -2381,7 +2475,14 @@ mod tests {
                 };
                 assert_eq!(sig2.hash_alg().unwrap(), HashAlgorithm::Sha512);
 
-                assert_eq!(decompressed.literal_data_header().unwrap().file_name(), "");
+                assert_eq!(
+                    decompressed
+                        .literal_data_header()
+                        .unwrap()
+                        .unwrap()
+                        .file_name(),
+                    ""
+                );
             }
         }
         Ok(())
@@ -2444,6 +2545,17 @@ mod tests {
         builder
             .encrypt_to_key_anonymous(&mut rng, &skey.secret_subkeys[0].public_key())
             .unwrap();
+
+        // Regression test for an incorrect packet length calculation.
+        // Previously due to a bug packet length was calculated
+        // before removing the fingerprint.
+        // Anonymous v6 PKESK is shorter than non-anonymous v6 PKESK:
+        // <https://www.rfc-editor.org/rfc/rfc9580.html#section-5.1.2-3.2>
+        let pkesk = &builder.encryption.pub_esks[0];
+        assert_eq!(
+            pkesk.packet_header().packet_length().maybe_len(),
+            Some(u32::try_from(pkesk.write_len())?),
+        );
 
         let encrypted = builder.to_vec(&mut rng).unwrap();
 
@@ -2511,7 +2623,7 @@ mod tests {
             panic!("should be a signed message")
         };
 
-        let sig = reader.signature(0).unwrap();
+        let sig = reader.signature(0).unwrap().unwrap();
 
         let hashed = &sig.config().unwrap().hashed_subpackets;
         let unhashed = &sig.config().unwrap().unhashed_subpackets;
@@ -2525,9 +2637,11 @@ mod tests {
                 .unwrap(),
             SubpacketData::IssuerFingerprint(key.public_key().fingerprint())
         );
-        assert!(hashed
-            .iter()
-            .any(|sp| sp.typ() == SubpacketType::SignatureCreationTime));
+        assert!(
+            hashed
+                .iter()
+                .any(|sp| sp.typ() == SubpacketType::SignatureCreationTime)
+        );
         assert_eq!(
             hashed
                 .iter()

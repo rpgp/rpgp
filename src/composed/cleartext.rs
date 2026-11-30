@@ -9,12 +9,12 @@ use buffer_redux::BufReader;
 use log::debug;
 
 use crate::{
-    armor::{self, header_parser, read_from_buf, BlockType, DearmorOptions, Headers},
+    armor::{self, BlockType, DearmorOptions, Headers, header_parser, read_from_buf},
     composed::ArmorOptions,
     crypto::hash::HashAlgorithm,
-    errors::{bail, ensure, ensure_eq, format_err, InvalidInputSnafu, Result},
+    errors::{InvalidInputSnafu, Result, bail, ensure, ensure_eq, format_err},
     line_writer::LineBreak,
-    normalize_lines::{normalize_lines, NormalizedReader},
+    normalize_lines::{NormalizedReader, normalize_lines},
     packet::{
         Packet, PacketParser, PacketTrait, Signature, SignatureConfig, SignatureType, Subpacket,
         SubpacketData,

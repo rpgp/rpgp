@@ -1,10 +1,9 @@
 use std::{hash::Hasher, io::Write};
 
-use base64::engine::{general_purpose, Engine as _};
-use crc24::Crc24Hasher;
+use base64::engine::{Engine as _, general_purpose};
 use generic_array::typenum::U64;
 
-use super::Headers;
+use super::{Crc24Hasher, Headers};
 use crate::{
     armor::BlockType,
     errors::Result,
@@ -134,7 +133,11 @@ impl<W: std::io::Write> std::io::Write for Base64Encoder<W> {
         while !buf.is_empty() {
             match self.0.write(buf) {
                 Ok(0) => {}
-                Ok(n) => buf = &buf[n..],
+                Ok(n) => {
+                    buf = buf.get(n..).ok_or_else(|| {
+                        std::io::Error::other("writer reported more bytes than it was given")
+                    })?
+                }
                 Err(ref e) if e.kind() == std::io::ErrorKind::Interrupted => {}
                 Err(e) => return Err(e),
             }
@@ -185,7 +188,7 @@ mod tests {
         let rng = &mut XorShiftRng::seed_from_u64(0);
 
         for i in 2..1024 {
-            let buf: Vec<u8> = (0..i).map(|_| rng.gen()).collect();
+            let buf: Vec<u8> = (0..i).map(|_| rng.r#gen()).collect();
             let source = TestSource::new(buf);
 
             let mut dest = Vec::new();
@@ -215,7 +218,7 @@ mod tests {
         let mut rng = XorShiftRng::seed_from_u64(0);
 
         for i in 2..1024 {
-            let buf: Vec<u8> = (0..i).map(|_| rng.gen()).collect();
+            let buf: Vec<u8> = (0..i).map(|_| rng.r#gen()).collect();
             let source = TestSource::new(buf);
 
             let mut dest = Vec::new();

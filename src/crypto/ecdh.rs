@@ -1,3 +1,4 @@
+use bytes::BytesMut;
 use log::debug;
 use rand::{CryptoRng, Rng};
 use x25519_dalek::{PublicKey, StaticSecret};
@@ -6,12 +7,12 @@ use zeroize::{ZeroizeOnDrop, Zeroizing};
 use super::hash::HashAlgorithm;
 use crate::{
     crypto::{
-        aes_kw, ecc_curve::ECCCurve, public_key::PublicKeyAlgorithm, sym::SymmetricKeyAlgorithm,
-        Decryptor,
+        Decryptor, aes_kw, ecc_curve::ECCCurve, public_key::PublicKeyAlgorithm,
+        sym::SymmetricKeyAlgorithm,
     },
-    errors::{ensure, ensure_eq, unsupported_err, Error, Result},
+    errors::{Error, Result, bail, ensure, ensure_eq, unsupported_err},
     ser::Serialize,
-    types::{ecdh::EcdhKdfType, pad_key, EcdhPublicParams, Mpi, PkeskBytes},
+    types::{EcdhPublicParams, Mpi, PkeskBytes, ecdh::EcdhKdfType, pad_key},
 };
 
 /// 20 octets representing "Anonymous Sender    ".
@@ -20,27 +21,28 @@ const ANON_SENDER: [u8; 20] = [
     0x20, 0x20, 0x20, 0x20,
 ];
 
-/// ECDH Curve25519 secret key
+/// ECDH Curve25519Legacy secret key
 #[derive(Clone, ZeroizeOnDrop, derive_more::Debug)]
-pub struct Curve25519(#[debug("..")] StaticSecret);
+pub struct Curve25519Legacy(#[debug("..")] StaticSecret);
 
-impl From<StaticSecret> for Curve25519 {
+impl From<StaticSecret> for Curve25519Legacy {
     fn from(value: StaticSecret) -> Self {
         Self(value)
     }
 }
 
-impl PartialEq for Curve25519 {
+impl PartialEq for Curve25519Legacy {
     fn eq(&self, other: &Self) -> bool {
         self.0.as_bytes().eq(other.0.as_bytes())
     }
 }
 
-impl Eq for Curve25519 {}
+impl Eq for Curve25519Legacy {}
 
-impl Curve25519 {
+impl Curve25519Legacy {
     pub fn generate<R: Rng + CryptoRng>(mut rng: R) -> Self {
-        let mut secret_key_bytes = Zeroizing::new([0u8; ECCCurve::Curve25519.secret_key_length()]);
+        let mut secret_key_bytes =
+            Zeroizing::new([0u8; ECCCurve::Curve25519Legacy.secret_key_length()]);
         rng.fill_bytes(&mut *secret_key_bytes);
 
         // Clamp, as `to_bytes` does not clamp.
@@ -77,8 +79,8 @@ impl Curve25519 {
 #[derive(Clone, PartialEq, Eq, ZeroizeOnDrop, derive_more::Debug)]
 #[cfg_attr(test, derive(proptest_derive::Arbitrary))]
 pub enum SecretKey {
-    /// ECDH with Curve25519
-    Curve25519(Curve25519),
+    /// ECDH with Curve25519Legacy
+    Curve25519Legacy(Curve25519Legacy),
     /// ECDH with Nist P256
     P256 {
         /// The secret point.
@@ -102,35 +104,54 @@ pub enum SecretKey {
         #[cfg_attr(test, proptest(strategy = "tests::key_p521_gen()"))]
         secret: p521::SecretKey,
     },
+
+    #[cfg_attr(test, proptest(skip))]
+    Unsupported {
+        #[zeroize(skip)]
+        curve: ECCCurve,
+
+        // The secret material as raw Mpi data (without Mpi length header)
+        #[debug("{}", hex::encode(mpi_data))]
+        mpi_data: BytesMut,
+    },
 }
 
-impl From<&SecretKey> for EcdhPublicParams {
-    fn from(value: &SecretKey) -> Self {
+impl TryFrom<&SecretKey> for EcdhPublicParams {
+    type Error = Error;
+
+    fn try_from(value: &SecretKey) -> Result<Self, Self::Error> {
         let curve = value.curve();
-        let hash = curve.hash_algo().expect("known algo");
-        let alg_sym = curve.sym_algo().expect("known algo");
+        let hash = curve.hash_algo()?;
+        let alg_sym = curve.sym_algo()?;
+
         match value {
-            SecretKey::Curve25519(key) => Self::Curve25519 {
+            SecretKey::Curve25519Legacy(key) => Ok(Self::Curve25519Legacy {
                 p: PublicKey::from(&key.0),
                 hash,
                 alg_sym,
                 ecdh_kdf_type: EcdhKdfType::Native,
-            },
-            SecretKey::P256 { ref secret } => Self::P256 {
+            }),
+            SecretKey::P256 { secret } => Ok(Self::P256 {
                 p: secret.public_key(),
                 hash,
                 alg_sym,
-            },
-            SecretKey::P384 { ref secret } => Self::P384 {
+            }),
+            SecretKey::P384 { secret } => Ok(Self::P384 {
                 p: secret.public_key(),
                 hash,
                 alg_sym,
-            },
-            SecretKey::P521 { ref secret } => Self::P521 {
+            }),
+            SecretKey::P521 { secret } => Ok(Self::P521 {
                 p: secret.public_key(),
                 hash,
                 alg_sym,
-            },
+            }),
+            SecretKey::Unsupported { curve, .. } => {
+                bail!(
+                    "Can't transform ecdh::SecretKey ({:?}) into EcdhPublicParams",
+                    curve
+                )
+            }
         }
     }
 }
@@ -139,9 +160,9 @@ impl SecretKey {
     /// Generate an ECDH KeyPair.
     pub fn generate<R: Rng + CryptoRng>(mut rng: R, curve: &ECCCurve) -> Result<Self> {
         match curve {
-            ECCCurve::Curve25519 => {
-                let key = Curve25519::generate(rng);
-                Ok(Self::Curve25519(key))
+            ECCCurve::Curve25519Legacy => {
+                let key = Curve25519Legacy::generate(rng);
+                Ok(Self::Curve25519Legacy(key))
             }
             ECCCurve::P256 => {
                 let secret = p256::SecretKey::random(&mut rng);
@@ -161,9 +182,9 @@ impl SecretKey {
 
     pub(crate) fn try_from_mpi(pub_params: &EcdhPublicParams, d: Mpi) -> Result<Self> {
         match pub_params {
-            EcdhPublicParams::Curve25519 { .. } => {
-                let key = Curve25519::try_from_bytes_rev(d.as_ref())?;
-                Ok(SecretKey::Curve25519(key))
+            EcdhPublicParams::Curve25519Legacy { .. } => {
+                let key = Curve25519Legacy::try_from_bytes_rev(d.as_ref())?;
+                Ok(SecretKey::Curve25519Legacy(key))
             }
             EcdhPublicParams::P256 { .. } => {
                 const SIZE: usize = ECCCurve::P256.secret_key_length();
@@ -192,18 +213,18 @@ impl SecretKey {
             }
             EcdhPublicParams::Brainpool256 { .. }
             | EcdhPublicParams::Brainpool384 { .. }
-            | EcdhPublicParams::Brainpool512 { .. } => {
-                unsupported_err!("brainpool curve {:?} for ECDH")
-            }
-            EcdhPublicParams::Unsupported { ref curve, .. } => {
-                unsupported_err!("curve {:?} for ECDH", curve)
+            | EcdhPublicParams::Brainpool512 { .. }
+            | EcdhPublicParams::Unsupported { .. } => {
+                let curve = pub_params.curve();
+                let mpi_data = BytesMut::from(d.as_ref());
+                Ok(SecretKey::Unsupported { curve, mpi_data })
             }
         }
     }
 
     fn to_mpi(&self) -> Mpi {
         match self {
-            Self::Curve25519(key) => {
+            Self::Curve25519Legacy(key) => {
                 let bytes = key.to_bytes_rev();
 
                 // create scalar and reverse to little endian
@@ -213,25 +234,28 @@ impl SecretKey {
             Self::P256 { secret, .. } => Mpi::from_slice(&secret.to_bytes()),
             Self::P384 { secret, .. } => Mpi::from_slice(&secret.to_bytes()),
             Self::P521 { secret, .. } => Mpi::from_slice(&secret.to_bytes()),
+            Self::Unsupported { mpi_data, .. } => Mpi::from_raw(mpi_data.clone().into()),
         }
     }
 
     pub fn curve(&self) -> ECCCurve {
         match self {
-            Self::Curve25519 { .. } => ECCCurve::Curve25519,
+            Self::Curve25519Legacy { .. } => ECCCurve::Curve25519Legacy,
             Self::P256 { .. } => ECCCurve::P256,
             Self::P384 { .. } => ECCCurve::P384,
             Self::P521 { .. } => ECCCurve::P521,
+            Self::Unsupported { curve, .. } => curve.clone(),
         }
     }
 
     /// Returns the secret material as raw bytes.
     pub fn to_bytes(&self) -> Vec<u8> {
         match self {
-            Self::Curve25519(key) => key.as_bytes().to_vec(),
+            Self::Curve25519Legacy(key) => key.as_bytes().to_vec(),
             Self::P256 { secret, .. } => secret.to_bytes().to_vec(),
             Self::P384 { secret, .. } => secret.to_bytes().to_vec(),
             Self::P521 { secret, .. } => secret.to_bytes().to_vec(),
+            Self::Unsupported { mpi_data, .. } => mpi_data.to_vec(),
         }
     }
 }
@@ -274,12 +298,14 @@ impl Decryptor for SecretKey {
         let hash = data.hash;
 
         let shared_secret = match self {
-            SecretKey::Curve25519(key) => {
+            SecretKey::Curve25519Legacy(key) => {
                 ensure_eq!(data.public_point.len(), 33, "invalid public point"); // prefix "0x40" + 32 bytes = 33 bytes
 
                 let their_public = {
                     // public part of the ephemeral key (removes 0x40 prefix)
-                    let ephemeral_public_key = &data.public_point.as_ref()[1..];
+                    let Some(ephemeral_public_key) = data.public_point.as_ref().get(1..) else {
+                        bail!("invalid public point");
+                    };
 
                     // create montgomery point
                     let mut ephemeral_public_key_arr = [0u8; 32];
@@ -290,6 +316,9 @@ impl Decryptor for SecretKey {
 
                 // derive shared secret
                 let shared_secret = key.0.diffie_hellman(&their_public);
+                if !shared_secret.was_contributory() {
+                    bail!("All-zero x25519 shared secret");
+                }
 
                 shared_secret.to_bytes().to_vec()
             }
@@ -301,6 +330,9 @@ impl Decryptor for SecretKey {
             }
             SecretKey::P521 { secret, .. } => {
                 derive_shared_secret_decryption::<p521::NistP521>(data.public_point, secret, 133)?
+            }
+            SecretKey::Unsupported { curve, .. } => {
+                bail!("unsupported ECDH curve {:?}", curve);
             }
         };
 
@@ -340,8 +372,8 @@ impl Decryptor for SecretKey {
 
             // 1. Try with stripped leading zeroes (-> work around old go crypto bug)
             let mut strip_leading = shared_secret.as_slice();
-            while strip_leading.starts_with(&[0]) {
-                strip_leading = &strip_leading[1..];
+            while let [0, rest @ ..] = strip_leading {
+                strip_leading = rest;
             }
 
             if let Ok(sk) = derive_session_key(
@@ -360,8 +392,8 @@ impl Decryptor for SecretKey {
 
             // 2. Try with stripped trailing zeroes (-> work around old OpenPGP.js bug)
             let mut strip_trailing = shared_secret.as_slice();
-            while strip_trailing.ends_with(&[0]) {
-                strip_trailing = &strip_trailing[..strip_trailing.len() - 1];
+            while let [rest @ .., 0] = strip_trailing {
+                strip_trailing = rest;
             }
 
             if let Ok(sk) = derive_session_key(
@@ -428,9 +460,8 @@ pub fn derive_session_key(
     let z = kdf(hash, shared_secret, alg_sym.key_size(), &param)?;
 
     // Perform AES Key Unwrap
-    let mut encrypted_session_key_vec = vec![0; encrypted_key_len];
-    encrypted_session_key_vec[(encrypted_key_len - encrypted_session_key.len())..]
-        .copy_from_slice(encrypted_session_key);
+    let mut encrypted_session_key_vec = vec![0; encrypted_key_len - encrypted_session_key.len()];
+    encrypted_session_key_vec.extend_from_slice(encrypted_session_key);
 
     let mut decrypted_key_padded = aes_kw::unwrap(&z, &encrypted_session_key_vec)?;
     // PKCS5-style unpadding (PKCS5 is PKCS7 with a blocksize of 8).
@@ -461,10 +492,10 @@ pub fn derive_session_key(
         let unpadded_len = len - *pad as usize;
 
         // All bytes that constitute the padding must have the value of `pad`
-        if decrypted_key_padded[unpadded_len..]
-            .iter()
-            .any(|byte| byte != pad)
-        {
+        let padding = decrypted_key_padded
+            .get(unpadded_len..)
+            .ok_or(Error::UnpadError)?;
+        if padding.iter().any(|byte| byte != pad) {
             return Err(Error::UnpadError);
         }
 
@@ -572,7 +603,7 @@ pub fn encrypt<R: CryptoRng + Rng>(
     );
 
     let (encoded_public, shared_secret, hash, alg_sym) = match params {
-        EcdhPublicParams::Curve25519 {
+        EcdhPublicParams::Curve25519Legacy {
             p,
             hash,
             alg_sym,
@@ -586,7 +617,7 @@ pub fn encrypt<R: CryptoRng + Rng>(
 
             let their_public = p;
             let mut our_secret_key_bytes =
-                Zeroizing::new([0u8; ECCCurve::Curve25519.secret_key_length()]);
+                Zeroizing::new([0u8; ECCCurve::Curve25519Legacy.secret_key_length()]);
             rng.fill_bytes(&mut *our_secret_key_bytes);
             let our_secret = StaticSecret::from(*our_secret_key_bytes);
 
@@ -692,7 +723,7 @@ mod tests {
     #[ignore]
     fn test_encrypt_decrypt() {
         for curve in [
-            ECCCurve::Curve25519,
+            ECCCurve::Curve25519Legacy,
             ECCCurve::P256,
             ECCCurve::P384,
             ECCCurve::P521,
@@ -700,7 +731,7 @@ mod tests {
             let mut rng = ChaChaRng::from_seed([0u8; 32]);
 
             let skey = SecretKey::generate(&mut rng, &curve).unwrap();
-            let pub_params: EcdhPublicParams = (&skey).into();
+            let pub_params: EcdhPublicParams = (&skey).try_into().unwrap();
 
             for text_size in 1..=239 {
                 for _i in 0..10 {
@@ -827,7 +858,7 @@ mod tests {
             //
             // As a first step (that should always work), we decrypt just the PKESK itself.
 
-            let Message::Encrypted { ref esk, .. } = &message else {
+            let Message::Encrypted { esk, .. } = &message else {
                 panic!("expect encrypted message")
             };
 
@@ -846,7 +877,7 @@ mod tests {
                 .expect("failed to decrypt session key")
                 .expect("failed to unlock the key");
 
-            let PlainSessionKey::V3_4 { ref key, .. } = &psk else {
+            let PlainSessionKey::V3_4 { key, .. } = &psk else {
                 panic!("expect v3/4 session key")
             };
 
@@ -899,7 +930,7 @@ mod tests {
         }
     }
 
-    impl Arbitrary for Curve25519 {
+    impl Arbitrary for Curve25519Legacy {
         type Parameters = ();
         type Strategy = BoxedStrategy<Self>;
 
@@ -907,7 +938,7 @@ mod tests {
             any::<u64>()
                 .prop_map(|seed| {
                     let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(seed);
-                    Curve25519::generate(&mut rng)
+                    Curve25519Legacy::generate(&mut rng)
                 })
                 .boxed()
         }

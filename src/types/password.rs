@@ -43,8 +43,8 @@ impl Password {
     /// Executes the callback and returns the result.
     pub fn read(&self) -> Zeroizing<Vec<u8>> {
         match self {
-            Self::Dynamic(ref f) => f(),
-            Self::Static(ref s) => s.clone(),
+            Self::Dynamic(f) => f(),
+            Self::Static(s) => s.clone(),
         }
     }
 }

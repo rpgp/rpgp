@@ -3,7 +3,7 @@ use std::io::{self, BufRead};
 use cx448::x448;
 
 use crate::{
-    errors::{format_err, Result},
+    errors::{Result, format_err},
     parsing_reader::BufReadParsing,
     ser::Serialize,
 };

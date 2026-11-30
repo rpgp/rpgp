@@ -8,7 +8,7 @@ use flate2::bufread::{DeflateDecoder, ZlibDecoder};
 use log::debug;
 
 use crate::{
-    errors::{ensure, unsupported_err, Result},
+    errors::{Result, ensure, unsupported_err},
     packet::{PacketHeader, PacketTrait},
     parsing_reader::BufReadParsing,
     ser::Serialize,
@@ -97,21 +97,21 @@ impl<R: BufRead> Decompressor<R> {
 impl<R: BufRead> BufRead for Decompressor<R> {
     fn fill_buf(&mut self) -> io::Result<&[u8]> {
         match self {
-            Decompressor::Uncompressed(ref mut c) => c.fill_buf(),
-            Decompressor::Zip(ref mut c) => c.fill_buf(),
-            Decompressor::Zlib(ref mut c) => c.fill_buf(),
+            Decompressor::Uncompressed(c) => c.fill_buf(),
+            Decompressor::Zip(c) => c.fill_buf(),
+            Decompressor::Zlib(c) => c.fill_buf(),
             #[cfg(feature = "bzip2")]
-            Decompressor::Bzip2(ref mut c) => c.fill_buf(),
+            Decompressor::Bzip2(c) => c.fill_buf(),
         }
     }
 
     fn consume(&mut self, amt: usize) {
         match self {
-            Decompressor::Uncompressed(ref mut c) => c.consume(amt),
-            Decompressor::Zip(ref mut c) => c.consume(amt),
-            Decompressor::Zlib(ref mut c) => c.consume(amt),
+            Decompressor::Uncompressed(c) => c.consume(amt),
+            Decompressor::Zip(c) => c.consume(amt),
+            Decompressor::Zlib(c) => c.consume(amt),
             #[cfg(feature = "bzip2")]
-            Decompressor::Bzip2(ref mut c) => c.consume(amt),
+            Decompressor::Bzip2(c) => c.consume(amt),
         }
     }
 }
@@ -119,11 +119,11 @@ impl<R: BufRead> BufRead for Decompressor<R> {
 impl<R: BufRead> Read for Decompressor<R> {
     fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
         match self {
-            Decompressor::Uncompressed(ref mut c) => c.read(into),
-            Decompressor::Zip(ref mut c) => c.read(into),
-            Decompressor::Zlib(ref mut c) => c.read(into),
+            Decompressor::Uncompressed(c) => c.read(into),
+            Decompressor::Zip(c) => c.read(into),
+            Decompressor::Zlib(c) => c.read(into),
             #[cfg(feature = "bzip2")]
-            Decompressor::Bzip2(ref mut c) => c.read(into),
+            Decompressor::Bzip2(c) => c.read(into),
         }
     }
 }
@@ -261,12 +261,12 @@ impl<R: io::Read> CompressedDataGenerator<R> {
 
         match source_len {
             Some(source_len) => {
-                let gen = CompressedDataFixedGenerator::new(source, source_len)?;
-                Ok(Self::Fixed(gen))
+                let generator = CompressedDataFixedGenerator::new(source, source_len)?;
+                Ok(Self::Fixed(generator))
             }
             None => {
-                let gen = CompressedDataPartialGenerator::new(source, chunk_size)?;
-                Ok(Self::Partial(gen))
+                let generator = CompressedDataPartialGenerator::new(source, chunk_size)?;
+                Ok(Self::Partial(generator))
             }
         }
     }
@@ -275,8 +275,8 @@ impl<R: io::Read> CompressedDataGenerator<R> {
 impl<R: io::Read> io::Read for CompressedDataGenerator<R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         match self {
-            Self::Fixed(ref mut fixed) => fixed.read(buf),
-            Self::Partial(ref mut partial) => partial.read(buf),
+            Self::Fixed(fixed) => fixed.read(buf),
+            Self::Partial(partial) => partial.read(buf),
         }
     }
 }
@@ -311,9 +311,11 @@ impl<R: io::Read> io::Read for CompressedDataFixedGenerator<R> {
         let header_bytes_left = self.header.len() - self.header_written;
         if header_bytes_left > 0 {
             // write header
-            let to_write = header_bytes_left.min(buf.len());
-            buf[..to_write]
-                .copy_from_slice(&self.header[self.header_written..self.header_written + to_write]);
+            let to_write = self
+                .header
+                .get(self.header_written..)
+                .ok_or_else(|| io::Error::other("header_written exceeds the header"))?
+                .read(buf)?;
             self.header_written += to_write;
             Ok(to_write)
         } else {
@@ -385,7 +387,10 @@ impl<R: io::Read> io::Read for CompressedDataPartialGenerator<R> {
                 return Ok(0);
             }
 
-            let data = &self.buffer[..buf_size];
+            let data = self
+                .buffer
+                .get(..buf_size)
+                .ok_or_else(|| io::Error::other("read more than the buffer holds"))?;
 
             let packet_length = if self.is_first && buf_size < chunk_size {
                 // all data fits into a single packet
@@ -439,16 +444,14 @@ impl<R: io::Read> io::Read for CompressedDataPartialGenerator<R> {
             self.current_packet = packet_ser;
         }
 
-        let to_write = self.current_packet.remaining().min(buf.len());
-        self.current_packet.copy_to_slice(&mut buf[..to_write]);
-        Ok(to_write)
+        (&mut self.current_packet).reader().read(buf)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
-    use rand::SeedableRng;
+    use rand::{Rng, SeedableRng};
     use rand_chacha::ChaCha8Rng;
 
     use super::*;

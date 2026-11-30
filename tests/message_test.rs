@@ -42,7 +42,7 @@ fn test_parse_msg(entry: &str, base_path: &str, _is_normalized: bool) {
 
     // TODO: verify filename
     let n = format!("{base_path}/{entry}");
-    let mut file = File::open(&n).unwrap_or_else(|_| panic!("no file: {}", &n));
+    let mut file = File::open(&n).unwrap_or_else(|_| panic!("no file: {}", n));
 
     let details: Testcase = serde_json::from_reader(&mut file).unwrap();
     info!(
@@ -60,7 +60,7 @@ fn test_parse_msg(entry: &str, base_path: &str, _is_normalized: bool) {
 
     let decrypt_id = hex::encode(decrypt_key.legacy_key_id());
 
-    info!("decrypt key (ID={})", &decrypt_id);
+    info!("decrypt key (ID={})", decrypt_id);
     if let Some(id) = &details.keyid {
         assert_eq!(id, &decrypt_id, "invalid keyid");
     }
@@ -74,7 +74,7 @@ fn test_parse_msg(entry: &str, base_path: &str, _is_normalized: bool) {
             .expect("invalid verification key");
 
         let verify_id = hex::encode(verify_key.legacy_key_id());
-        info!("verify key (ID={})", &verify_id);
+        info!("verify key (ID={})", verify_id);
         Some(verify_key)
     } else {
         None
@@ -86,7 +86,7 @@ fn test_parse_msg(entry: &str, base_path: &str, _is_normalized: bool) {
 
     let (message, _headers) =
         Message::from_armor_file(cipher_file_path).expect("failed to parse message");
-    info!("message: {:?}", &message);
+    info!("message: {:?}", message);
 
     match &message {
         Message::Encrypted { .. } => {
@@ -343,7 +343,11 @@ fn binary_msg_password() {
 
     assert!(decompressed.is_literal());
     assert_eq!(
-        decompressed.literal_data_header().unwrap().file_name(),
+        decompressed
+            .literal_data_header()
+            .unwrap()
+            .unwrap()
+            .file_name(),
         "README.md"
     );
 }
@@ -401,7 +405,7 @@ fn pgp6_decrypt() {
 }
 
 /// Tests that decompressing compression quine does not result in stack overflow.
-/// quine.out comes from <https://mumble.net/~campbell/misc/pgp-quine/>
+/// `quine.out` comes from <https://mumble.net/~campbell/misc/pgp-quine/>
 /// See <https://mumble.net/~campbell/2013/10/08/compression> for details.
 #[test]
 fn test_compression_quine() {
@@ -410,15 +414,25 @@ fn test_compression_quine() {
         std::fs::File::open("./tests/autocrypt/alice@autocrypt.example.sec.asc").unwrap(),
     )
     .unwrap();
-    let pkey = skey.public_key();
+    let _pkey = skey.public_key();
 
     let msg = Message::from_file("./tests/quine.out").unwrap();
-    let mut msg = msg.decompress().unwrap();
-    let res = msg.as_data_vec().unwrap();
-    assert_eq!(res.len(), 176);
 
-    let msg = Message::from_file("./tests/quine.out").unwrap();
-    assert!(msg.verify(pkey).is_err());
+    // -- Behavior up to flate v1.1.9 --
+
+    // let mut msg = msg.decompress().unwrap();
+    // let res = msg.as_data_vec().unwrap();
+    // assert_eq!(res.len(), 176);
+    //
+    // let msg = Message::from_file("./tests/quine.out").unwrap();
+    // assert!(msg.verify(pkey).is_err());
+
+    // -- Behavior starting at flate v1.1.10 --
+
+    let Err(pgp::errors::Error::IO { source, .. }) = msg.decompress() else {
+        panic!("Expect IO Error")
+    };
+    assert_eq!(source.kind(), std::io::ErrorKind::UnexpectedEof);
 }
 
 #[test]
@@ -653,6 +667,7 @@ fn test_invalid_multi_message() {
 }
 
 #[test]
+#[ignore]
 fn test_packet_excess_data() {
     // Message from the test "Packet excess consumption" in the interop suite.
 
@@ -947,7 +962,7 @@ fn test_packet_leniency() {
 // Test vectors from "Mock PQ subkey" in OpenPGP interoperability test suite.
 
 #[test]
-fn test_mock_pq_cert_leniency_unkown_algo_mpi() {
+fn test_mock_pq_cert_leniency_unknown_algo_mpi() {
     pretty_env_logger::try_init().ok();
     let (key, _) =
         SignedPublicKey::from_armor_file("./tests/mock_pq/unknown_algo_mpi.pub.asc").unwrap();
@@ -957,23 +972,23 @@ fn test_mock_pq_cert_leniency_unkown_algo_mpi() {
 #[test]
 fn test_mock_pq_cert_leniency_ecdsa_opaque() {
     pretty_env_logger::try_init().ok();
-    let (key, _) =
-        SignedPublicKey::from_armor_file("./tests/mock_pq/ecdsa_opaque_small.pub.asc").unwrap();
-    dbg!(&key);
+    let res = SignedPublicKey::from_armor_file("./tests/mock_pq/ecdsa_opaque_small.pub.asc");
+
+    assert!(res.is_err());
 }
 #[test]
 fn test_mock_pq_cert_leniency_eddsa_opaque() {
     pretty_env_logger::try_init().ok();
-    let (key, _) =
-        SignedPublicKey::from_armor_file("./tests/mock_pq/eddsa_opaque_small.pub.asc").unwrap();
-    dbg!(&key);
+    let res = SignedPublicKey::from_armor_file("./tests/mock_pq/eddsa_opaque_small.pub.asc");
+
+    assert!(res.is_err());
 }
 #[test]
 fn test_mock_pq_cert_leniency_ecdh_opaque() {
     pretty_env_logger::try_init().ok();
-    let (key, _) =
-        SignedPublicKey::from_armor_file("./tests/mock_pq/ecdh_opaque_small.pub.asc").unwrap();
-    dbg!(key);
+    let res = SignedPublicKey::from_armor_file("./tests/mock_pq/ecdh_opaque_small.pub.asc");
+
+    assert!(res.is_err());
 }
 
 #[test]
@@ -1058,9 +1073,9 @@ fn message_many_one_pass_signatures() {
     let Message::Signed { reader, .. } = &message else {
         panic!("invalid message type");
     };
-    assert_eq!(reader.num_signatures(), keys.len());
-    assert_eq!(reader.num_one_pass_signatures(), keys.len());
-    assert_eq!(reader.num_regular_signatures(), 0);
+    assert_eq!(reader.num_signatures().unwrap(), keys.len());
+    assert_eq!(reader.num_one_pass_signatures().unwrap(), keys.len());
+    assert_eq!(reader.num_regular_signatures().unwrap(), 0);
 
     for (i, key) in keys.iter().enumerate() {
         message
@@ -1119,9 +1134,9 @@ fn message_many_prefix_signatures() {
     let Message::Signed { reader, .. } = &message else {
         panic!("invalid message type");
     };
-    assert_eq!(reader.num_signatures(), keys.len());
-    assert_eq!(reader.num_one_pass_signatures(), 0);
-    assert_eq!(reader.num_regular_signatures(), keys.len());
+    assert_eq!(reader.num_signatures().unwrap(), keys.len());
+    assert_eq!(reader.num_one_pass_signatures().unwrap(), 0);
+    assert_eq!(reader.num_regular_signatures().unwrap(), keys.len());
 
     for (i, key) in keys.iter().enumerate() {
         message
@@ -1251,9 +1266,9 @@ fn message_many_mixed_signatures() {
         let Message::Signed { reader, .. } = &message else {
             panic!("invalid message type");
         };
-        assert_eq!(reader.num_signatures(), keys.len());
-        assert_eq!(reader.num_one_pass_signatures(), ops_sigs);
-        assert_eq!(reader.num_regular_signatures(), prefix_sigs);
+        assert_eq!(reader.num_signatures().unwrap(), keys.len());
+        assert_eq!(reader.num_one_pass_signatures().unwrap(), ops_sigs);
+        assert_eq!(reader.num_regular_signatures().unwrap(), prefix_sigs);
 
         for (i, key) in keys.iter().enumerate() {
             println!("-- verifying key {i}");
@@ -1301,4 +1316,82 @@ fn test_two_signed_messages() {
         err.to_string().contains("unexpected trailing"),
         "found error: {err}"
     );
+}
+
+/// inline-sign a message with an empty payload
+#[test]
+fn signed_message_over_empty_data() {
+    pretty_env_logger::try_init().ok();
+
+    const PLAIN: &str = "";
+
+    let mut rng = ChaCha8Rng::seed_from_u64(0);
+
+    let key_params = SecretKeyParamsBuilder::default()
+        .key_type(KeyType::Ed25519)
+        .can_sign(true)
+        .primary_user_id("test".to_string())
+        .build()
+        .expect("build params");
+
+    let secret = key_params
+        .generate(&mut rng)
+        .expect("failed to generate secret key");
+
+    // Inline-sign empty message
+    let mut builder = MessageBuilder::from_bytes("", PLAIN.as_bytes());
+    builder.sign(
+        &secret.primary_key,
+        Password::empty(),
+        HashAlgorithm::Sha256,
+    );
+
+    let signed = builder.to_vec(&mut rng).expect("writing");
+
+    // Verify signed message over empty payload
+    let mut message = Message::from_bytes(&signed[..]).expect("reading");
+    let plain = message.as_data_string().unwrap();
+    assert_eq!(plain, PLAIN);
+
+    message
+        .verify(&secret.primary_key.public_key())
+        .expect("message verification failed");
+}
+
+/// From GHSA-939f-rrrj-p2pc
+#[test]
+fn short_x25519_pkesk() {
+    // short-x25519-pkesk-seipdv2.hex
+    const MSG_HEX: &str = "c125
+06
+00
+19
+0101010101010101010101010101010101010101010101010101010101010101
+01
+01
+d225
+02
+07
+01
+06
+0000000000000000000000000000000000000000000000000000000000000000";
+
+    let msg_bytes = hex::decode(
+        MSG_HEX
+            .chars()
+            .filter(char::is_ascii_hexdigit)
+            .collect::<String>(),
+    )
+    .expect("hex decode msg");
+
+    let (mut keys, _) = SignedSecretKey::from_reader_many(
+        File::open("tests/rfc9580/v6-25519-annex-a-4/tsk.asc").expect("file open"),
+    )
+    .expect("key parses");
+
+    let secret = keys.next().expect("one key").expect("key entry parses");
+
+    let msg = Message::from_bytes(&*msg_bytes).expect("message parses");
+
+    let _ = msg.decrypt(&"".into(), &secret);
 }

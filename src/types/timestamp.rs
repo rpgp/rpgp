@@ -1,16 +1,17 @@
-use std::{
-    fmt,
-    time::{Duration, SystemTime, UNIX_EPOCH},
-};
+use std::fmt;
+#[cfg(not(feature = "wasm"))]
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use byteorder::BigEndian;
+#[cfg(feature = "wasm")]
+use web_time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::ser::Serialize;
 
 /// Timestamp that refers to a moment in time after the [`UNIX_EPOCH`].
 ///
 /// Stored in seconds precision.
-#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Default)]
+#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Default)]
 pub struct Timestamp(u32);
 
 impl fmt::Debug for Timestamp {
@@ -59,12 +60,12 @@ impl Timestamp {
     }
 
     /// Returns the number of seconds (ignoring leaps) since the [`UNIX_EPOCH`].
-    pub fn as_secs(self) -> u32 {
+    pub const fn as_secs(self) -> u32 {
         self.0
     }
 
     /// Creates a new [`Timestamp`] from seconds since the [`UNIX_EPOCH`].
-    pub fn from_secs(secs: u32) -> Self {
+    pub const fn from_secs(secs: u32) -> Self {
         Self(secs)
     }
 }

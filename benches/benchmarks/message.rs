@@ -3,13 +3,13 @@ use std::{
     io::Read,
 };
 
-use criterion::{black_box, criterion_group, BenchmarkId, Criterion, Throughput};
+use criterion::{BenchmarkId, Criterion, Throughput, black_box, criterion_group};
 use pgp::{
     composed::{Deserializable, KeyType, Message, MessageBuilder, SignedSecretKey},
     crypto::{ecc_curve::ECCCurve, sym::SymmetricKeyAlgorithm},
     types::{Password, StringToKey},
 };
-use rand::{thread_rng, RngCore};
+use rand::{RngCore, thread_rng};
 
 use super::build_key;
 
@@ -126,7 +126,7 @@ fn bench_message(c: &mut Criterion) {
     for (kt1, kt2, sym, asym_name, sym_name) in [
         (
             KeyType::Ed25519Legacy,
-            KeyType::ECDH(ECCCurve::Curve25519),
+            KeyType::ECDH(ECCCurve::Curve25519Legacy),
             SymmetricKeyAlgorithm::AES128,
             "x25519",
             "aes128",

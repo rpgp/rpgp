@@ -1,6 +1,5 @@
 use std::{io::BufRead, str};
 
-use bytes::Buf;
 use log::{debug, warn};
 use smallvec::SmallVec;
 
@@ -10,12 +9,13 @@ use crate::{
         aead::AeadAlgorithm, hash::HashAlgorithm, public_key::PublicKeyAlgorithm,
         sym::SymmetricKeyAlgorithm,
     },
-    errors::{bail, ensure, format_err, unsupported_err, Result},
+    errors::{Result, bail, ensure, ensure_eq, format_err, unsupported_err},
     packet::{
         Notation, PacketHeader, RevocationCode, Subpacket, SubpacketData, SubpacketLength,
         SubpacketType,
     },
     parsing_reader::BufReadParsing,
+    ser::Serialize,
     types::{
         CompressionAlgorithm, Fingerprint, KeyId, KeyVersion, Mpi, PacketHeaderVersion,
         PacketLength, RevocationKey, SignatureBytes, Tag,
@@ -27,12 +27,22 @@ impl Signature {
     ///
     /// Ref: <https://www.rfc-editor.org/rfc/rfc9580.html#name-signature-packet-type-id-2>
     pub fn try_from_reader<B: BufRead>(packet_header: PacketHeader, mut i: B) -> Result<Self> {
+        Self::try_from_reader_inner(packet_header, &mut i, false)
+    }
+
+    /// Parse a signature while keeping track is the current signature is from an embedded subpacket.
+    /// Additional layers of embedded subpackets are rejected to avoid deep recursion.
+    fn try_from_reader_inner<B: BufRead>(
+        packet_header: PacketHeader,
+        mut i: B,
+        is_embedded: bool,
+    ) -> Result<Self> {
         let version = i.read_u8().map(SignatureVersion::from)?;
 
         let signature = match version {
             SignatureVersion::V2 | SignatureVersion::V3 => v3_parser(packet_header, version, i)?,
-            SignatureVersion::V4 => v4_parser(packet_header, version, i)?,
-            SignatureVersion::V6 => v6_parser(packet_header, i)?,
+            SignatureVersion::V4 => v4_parser(packet_header, version, i, is_embedded)?,
+            SignatureVersion::V6 => v6_parser(packet_header, i, is_embedded)?,
             _ => {
                 let rest = i.rest()?.freeze();
                 Signature::unknown(packet_header, version, rest)
@@ -101,11 +111,23 @@ fn v4_parser<B: BufRead>(
     packet_header: PacketHeader,
     version: SignatureVersion,
     mut i: B,
+    is_embedded: bool,
 ) -> Result<Signature> {
     debug_assert_eq!(version, SignatureVersion::V4);
 
     // One-octet signature type.
     let typ = i.read_u8().map(SignatureType::from)?;
+
+    if is_embedded {
+        // An embedded signature may only be a primary key binding
+        ensure_eq!(
+            typ,
+            SignatureType::KeyBinding,
+            "Illegal signature type {:?} in embedded signature",
+            typ
+        );
+    }
+
     // One-octet public-key algorithm.
     let pub_alg = i.read_u8().map(PublicKeyAlgorithm::from)?;
     // One-octet hash algorithm.
@@ -115,7 +137,7 @@ fn v4_parser<B: BufRead>(
     // Hashed subpacket data set (zero or more subpackets).
     let hsub_len: usize = i.read_be_u16()?.into();
     let hsub_raw = i.read_take(hsub_len);
-    let hsub = subpackets(packet_header.version(), hsub_len, hsub_raw)?;
+    let hsub = subpackets(packet_header.version(), hsub_len, hsub_raw, is_embedded)?;
     debug!(
         "found {} hashed subpackets in {} bytes",
         hsub.len(),
@@ -126,7 +148,7 @@ fn v4_parser<B: BufRead>(
     // Unhashed subpacket data set (zero or more subpackets).
     let usub_len: usize = i.read_be_u16()?.into();
     let usub_raw = i.read_take(usub_len);
-    let usub = subpackets(packet_header.version(), usub_len, usub_raw)?;
+    let usub = subpackets(packet_header.version(), usub_len, usub_raw, is_embedded)?;
     debug!(
         "found {} unhashed subpackets in {} bytes",
         usub.len(),
@@ -153,9 +175,24 @@ fn v4_parser<B: BufRead>(
 
 /// Parse a v6 signature packet
 /// Ref: https://www.rfc-editor.org/rfc/rfc9580.html#name-versions-4-and-6-signature-
-fn v6_parser<B: BufRead>(packet_header: PacketHeader, mut i: B) -> Result<Signature> {
+fn v6_parser<B: BufRead>(
+    packet_header: PacketHeader,
+    mut i: B,
+    is_embedded: bool,
+) -> Result<Signature> {
     // One-octet signature type.
     let typ = i.read_u8().map(SignatureType::from)?;
+
+    if is_embedded {
+        // An embedded signature may only be a primary key binding
+        ensure_eq!(
+            typ,
+            SignatureType::KeyBinding,
+            "Illegal signature type {:?} in embedded signature",
+            typ
+        );
+    }
+
     // One-octet public-key algorithm.
     let pub_alg = i.read_u8().map(PublicKeyAlgorithm::from)?;
     // One-octet hash algorithm.
@@ -165,7 +202,7 @@ fn v6_parser<B: BufRead>(packet_header: PacketHeader, mut i: B) -> Result<Signat
     // Hashed subpacket data set (zero or more subpackets).
     let hsub_len: usize = i.read_be_u32()?.try_into()?;
     let hsub_raw = i.read_take(hsub_len);
-    let hsub = subpackets(packet_header.version(), hsub_len, hsub_raw)?;
+    let hsub = subpackets(packet_header.version(), hsub_len, hsub_raw, is_embedded)?;
     debug!(
         "found {} hashed subpackets in {} bytes",
         hsub.len(),
@@ -176,7 +213,7 @@ fn v6_parser<B: BufRead>(packet_header: PacketHeader, mut i: B) -> Result<Signat
     // Unhashed subpacket data set (zero or more subpackets).
     let usub_len: usize = i.read_be_u32()?.try_into()?;
     let usub_raw = i.read_take(usub_len);
-    let usub = subpackets(packet_header.version(), usub_len, usub_raw)?;
+    let usub = subpackets(packet_header.version(), usub_len, usub_raw, is_embedded)?;
     debug!(
         "found {} unhashed subpackets in {} bytes",
         usub.len(),
@@ -220,6 +257,7 @@ fn subpackets<B: BufRead>(
     packet_version: PacketHeaderVersion,
     len: usize,
     mut i: B,
+    is_embedded: bool,
 ) -> Result<Vec<Subpacket>> {
     let mut packets = Vec::with_capacity(len.min(32));
 
@@ -233,7 +271,14 @@ fn subpackets<B: BufRead>(
         debug!("reading subpacket {typ:?}: critical? {is_critical}, len: {len}");
 
         let mut body = i.read_take(len);
-        let packet = subpacket(typ, is_critical, packet_len, packet_version, &mut body)?;
+        let packet = subpacket(
+            typ,
+            is_critical,
+            packet_len,
+            packet_version,
+            &mut body,
+            is_embedded,
+        )?;
         debug!("found subpacket {packet:?}");
 
         if !body.rest()?.is_empty() {
@@ -253,39 +298,46 @@ fn subpacket<B: BufRead>(
     packet_len: SubpacketLength,
     packet_version: PacketHeaderVersion,
     mut body: B,
+    is_embedded: bool,
 ) -> Result<Subpacket> {
     use super::subpacket::SubpacketType::*;
 
     debug!("parsing subpacket: {typ:?}");
 
     let res = match typ {
-        SignatureCreationTime => signature_creation_time(body),
-        SignatureExpirationTime => signature_expiration_time(body),
-        ExportableCertification => exportable_certification(body),
-        TrustSignature => trust_signature(body),
-        RegularExpression => regular_expression(body),
-        Revocable => revocable(body),
-        KeyExpirationTime => key_expiration(body),
-        PreferredSymmetricAlgorithms => pref_sym_alg(body),
-        RevocationKey => revocation_key(body),
-        IssuerKeyId => issuer(body),
-        Notation => notation_data(body),
-        PreferredHashAlgorithms => pref_hash_alg(body),
-        PreferredCompressionAlgorithms => pref_com_alg(body),
-        KeyServerPreferences => key_server_prefs(body),
-        PreferredKeyServer => preferred_key_server(body),
-        PrimaryUserId => primary_userid(body),
-        PolicyURI => policy_uri(body),
-        KeyFlags => key_flags(body),
-        SignersUserID => signers_userid(body),
-        RevocationReason => rev_reason(body),
-        Features => features(body),
-        SignatureTarget => sig_target(body),
-        EmbeddedSignature => embedded_sig(packet_version, body),
-        IssuerFingerprint => issuer_fingerprint(body),
-        PreferredEncryptionModes => preferred_encryption_modes(body),
-        IntendedRecipientFingerprint => intended_recipient_fingerprint(body),
-        PreferredAead => pref_aead_alg(body),
+        SignatureCreationTime => signature_creation_time(&mut body),
+        SignatureExpirationTime => signature_expiration_time(&mut body),
+        ExportableCertification => exportable_certification(&mut body),
+        TrustSignature => trust_signature(&mut body),
+        RegularExpression => regular_expression(&mut body),
+        Revocable => revocable(&mut body),
+        KeyExpirationTime => key_expiration(&mut body),
+        PreferredSymmetricAlgorithms => pref_sym_alg(&mut body),
+        RevocationKey => revocation_key(&mut body),
+        IssuerKeyId => issuer(&mut body),
+        Notation => notation_data(&mut body),
+        PreferredHashAlgorithms => pref_hash_alg(&mut body),
+        PreferredCompressionAlgorithms => pref_com_alg(&mut body),
+        KeyServerPreferences => key_server_prefs(&mut body),
+        PreferredKeyServer => preferred_key_server(&mut body),
+        PrimaryUserId => primary_userid(&mut body),
+        PolicyURI => policy_uri(&mut body),
+        KeyFlags => key_flags(&mut body),
+        SignersUserID => signers_userid(&mut body),
+        RevocationReason => rev_reason(&mut body),
+        Features => features(&mut body),
+        SignatureTarget => sig_target(&mut body),
+        EmbeddedSignature => {
+            ensure!(
+                !is_embedded,
+                "Encountered nested embedded signature subpacket"
+            );
+            embedded_sig(packet_version, &mut body)
+        }
+        IssuerFingerprint => issuer_fingerprint(&mut body),
+        PreferredEncryptionModes => preferred_encryption_modes(&mut body),
+        IntendedRecipientFingerprint => intended_recipient_fingerprint(&mut body),
+        PreferredAead => pref_aead_alg(&mut body),
         Experimental(n) => Ok(SubpacketData::Experimental(n, body.rest()?.freeze())),
         Other(n) => Ok(SubpacketData::Other(n, body.rest()?.freeze())),
     };
@@ -298,6 +350,23 @@ fn subpacket<B: BufRead>(
 
     if res.is_err() {
         warn!("invalid subpacket: {typ:?} {res:?}");
+    }
+
+    if let Ok(subpacket) = &res {
+        ensure_eq!(
+            packet_len.len(),
+            subpacket.data.write_len() + 1,
+            "Inconsistent subpacket length {} (read {} bytes of subpacket data)",
+            packet_len.len(),
+            subpacket.data.write_len()
+        );
+    }
+
+    if body.has_remaining()? {
+        bail!(
+            "Inconsistent subpacket length {} (not fully consumed)",
+            packet_len.len()
+        );
     }
 
     res
@@ -343,7 +412,7 @@ fn actual_signature<B: BufRead>(typ: &PublicKeyAlgorithm, mut i: B) -> Result<Si
         PublicKeyAlgorithm::ElgamalEncrypt => {
             bail!("invalid signature algorithm, encryption only elgamal");
         }
-        #[cfg(feature = "draft-pqc")]
+        #[cfg(feature = "pqc")]
         &PublicKeyAlgorithm::MlKem768X25519 | &PublicKeyAlgorithm::MlKem1024X448 => {
             bail!("invalid signature algorithm, ML KEM is encryption only");
         }
@@ -596,7 +665,27 @@ fn embedded_sig<B: BufRead>(
         Tag::Signature,
         PacketLength::Fixed(signature_bytes.len().try_into()?),
     )?;
-    let sig = Signature::try_from_reader(header, signature_bytes.reader())?;
+    let sig = Signature::try_from_reader_inner(header, &signature_bytes[..], true)?;
+
+    // Keep packet identical as an
+    // opaque subpacket if the structured form does not re-serialize to the length it was read with.
+    //
+    // Third party implementations have produced embedded signatures we cannot reproduce,
+    // e.g. carrying an MPI whose declared bit length does not match its value, which we normalize
+    // on parse. Note that the backsig is then no longer available as a structured signature, so a
+    // signing capable subkey carrying one fails to verify rather than passing silently.
+    #[cfg(feature = "malformed-artifact-compat")]
+    if signature_bytes.len() != sig.write_len() {
+        warn!(
+            "keeping embedded signature as opaque subpacket: declared length {}, re-serializes to {}",
+            signature_bytes.len(),
+            sig.write_len()
+        );
+        return Ok(SubpacketData::Other(
+            SubpacketType::EmbeddedSignature.as_u8(false),
+            signature_bytes,
+        ));
+    }
 
     Ok(SubpacketData::EmbeddedSignature(Box::new(sig)))
 }
