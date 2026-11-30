@@ -53,7 +53,8 @@ fn get_test_key(name: &str) -> File {
 #[derive(Debug, Default, PartialEq, Eq, Clone)]
 struct DumpResult {
     valid_count: usize,
-    err_count: usize,
+    parse_err_count: usize,
+    verify_err_count: usize,
     unimpl_count: usize,
     total_count: usize,
 }
@@ -74,7 +75,7 @@ fn test_parse_dump(i: usize, expected: DumpResult) {
             Ok(ref key) => key,
             Err(err) => {
                 warn!("parsing failed: {i}:{j}: {err:?}");
-                actual.err_count += 1;
+                actual.parse_err_count += 1;
                 continue;
             }
         };
@@ -94,7 +95,7 @@ fn test_parse_dump(i: usize, expected: DumpResult) {
                         hex::encode(key.legacy_key_id()),
                         err
                     );
-                    actual.err_count += 1;
+                    actual.verify_err_count += 1;
                 }
             }
             continue;
@@ -117,7 +118,7 @@ fn test_parse_dump(i: usize, expected: DumpResult) {
                     j,
                     hex::encode(key.legacy_key_id())
                 );
-                actual.err_count += 1;
+                actual.parse_err_count += 1;
                 continue;
             }
 
@@ -134,7 +135,7 @@ fn test_parse_dump(i: usize, expected: DumpResult) {
 }
 
 macro_rules! parse_dumps {
-    ( $( ($name:ident, $num:expr, $count:expr, $unimpl:expr, $err:expr, $total:expr), )* ) => {
+    ( $( ($name:ident, $num:expr, $count:expr, $unimpl:expr, $parse_err:expr, $verify_err:expr, $total:expr), )* ) => {
         $(
             #[test]
             #[ignore]
@@ -142,7 +143,8 @@ macro_rules! parse_dumps {
                 test_parse_dump($num, DumpResult {
                     valid_count: $count,
                     unimpl_count: $unimpl,
-                    err_count: $err,
+                    parse_err_count: $parse_err,
+                    verify_err_count: $verify_err,
                     total_count: $total,
                 });
             }
@@ -157,7 +159,8 @@ parse_dumps!(
         17_711,
         // Hash::Other(4)
         0,
-        3282,
+        25,
+        3257,
         20_993
     ),
     (
@@ -167,7 +170,8 @@ parse_dumps!(
         // - Hash::Other(4)
         // - Elgamal verify
         6,
-        3429,
+        14,
+        3415,
         20_996
     ),
     (
@@ -178,7 +182,8 @@ parse_dumps!(
         // - Hash::Other(5)
         // - Elgamal verify
         3,
-        3402,
+        23,
+        3379,
         20_991
     ),
     (
@@ -188,7 +193,8 @@ parse_dumps!(
         // - Hash::Other(4)
         // - Elgamal verify
         5,
-        3331,
+        13,
+        3318,
         20_998
     ),
     (
@@ -197,7 +203,8 @@ parse_dumps!(
         17_604,
         // - Elgamal verify - gets hidden?
         2,
-        3386,
+        8,
+        3378,
         20_992
     ),
     (
@@ -207,7 +214,8 @@ parse_dumps!(
         // - Hash::Other(4)
         // - Elgamal verify
         7,
-        3364,
+        22,
+        3342,
         21_002
     ),
     (
@@ -216,7 +224,8 @@ parse_dumps!(
         17_696,
         // - Elgamal verify
         1,
-        3300,
+        16,
+        3284,
         20_997
     ),
     (
@@ -225,7 +234,8 @@ parse_dumps!(
         17_716,
         // - Elgamal verify
         3,
-        3287,
+        17,
+        3270,
         21_006
     ),
     (
@@ -235,7 +245,8 @@ parse_dumps!(
         // - Hash::Other(5)
         // - Elgamal verify
         5,
-        3278,
+        12,
+        3266,
         21_001
     ),
     (
@@ -245,7 +256,8 @@ parse_dumps!(
         // - Hash::Other(5)
         // - Elgamal verify
         2,
-        3441,
+        21,
+        3420,
         21_009
     ),
 );
