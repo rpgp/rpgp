@@ -150,7 +150,20 @@ impl Decryptor for SecretKey {
 
     /// RSA decryption using PKCS1v15 padding.
     fn decrypt(&self, mpi: Self::EncryptionFields<'_>) -> Result<Zeroizing<Vec<u8>>> {
-        let m = self.0.decrypt(Pkcs1v15Encrypt, mpi.as_ref())?;
+        // An MPI carries no leading zero octets, so a ciphertext whose
+        // value is below 2^(8 * (k - 1)) arrives shorter than the modulus
+        // (about one in 256 of them). The RSA crate takes exactly k octets
+        // (RFC 8017, section 7.2.2, step 1), so pad it back out, as
+        // `verify` does for short signatures.
+        let ciphertext = mpi.as_ref();
+        let size = self.0.size();
+        let m = if ciphertext.len() < size {
+            let mut padded = vec![0u8; size - ciphertext.len()];
+            padded.extend_from_slice(ciphertext);
+            self.0.decrypt(Pkcs1v15Encrypt, &padded)?
+        } else {
+            self.0.decrypt(Pkcs1v15Encrypt, ciphertext)?
+        };
 
         Ok(m.into())
     }
@@ -251,7 +264,40 @@ pub fn verify(
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
-    use rand::SeedableRng;
+    use rand::{Rng, SeedableRng};
+
+    use super::*;
+    use crate::crypto::Decryptor;
+
+    /// A ciphertext whose MPI is shorter than the modulus (its leading
+    /// octets were zero) decrypts like any other.
+    #[test]
+    fn decrypts_a_ciphertext_shorter_than_the_modulus() {
+        let mut rng = chacha20::ChaCha8Rng::seed_from_u64(0);
+        let key = SecretKey::generate(&mut rng, 1024).expect("key");
+        let public = key.0.to_public_key();
+
+        let mut short = 0;
+        while short < 3 {
+            let mut session_key = [0u8; 33];
+            rng.fill_bytes(&mut session_key);
+            let PkeskBytes::Rsa { mpi } =
+                encrypt(&mut rng, &public, &session_key).expect("encrypt")
+            else {
+                panic!("an RSA PKESK");
+            };
+            if mpi.len() < key.size() {
+                short += 1;
+            }
+            assert_eq!(
+                key.decrypt(&mpi).expect("decrypts").as_slice(),
+                session_key,
+                "a {}-octet ciphertext for a {}-octet modulus",
+                mpi.len(),
+                key.size()
+            );
+        }
+    }
 
     prop_compose! {
         pub fn key_gen()(seed: u64) -> rsa::PrivateKey {
