@@ -47,10 +47,11 @@ fn with_signature_of(config: SignatureConfig, source: &Signature) -> Signature {
     .unwrap()
 }
 
+/// Returns an empty signature packet with a version no current OpenPGP specification defines.
 fn unknown_version_signature() -> Signature {
     Signature::unknown(
         PacketHeader::new_fixed(Tag::Signature, 1),
-        SignatureVersion::V5,
+        SignatureVersion::Other(99),
         Bytes::new(),
     )
 }
@@ -83,6 +84,7 @@ fn read(bytes: &[u8]) -> Message<'_> {
     msg
 }
 
+/// A copy of a genuine signature with a forged creation time must not verify.
 #[test]
 fn forged_copy_after_unknown_signature_fails() {
     let (sk, pk) = setup_key();
@@ -103,11 +105,14 @@ fn forged_copy_after_unknown_signature_fails() {
     bytes.extend(literal(DATA));
     let msg = read(&bytes);
 
+    // Index 1 pairs the genuine hash with the genuine signature.
+    // The copy at index 2 fails against its own hash.
     let verified = msg.verify_nested_explicit(1, &pk.primary_key).unwrap();
     assert_eq!(verified.created().map(|t| t.as_secs()), Some(CREATED));
     msg.verify_nested_explicit(2, &pk.primary_key).unwrap_err();
 }
 
+/// A public certification relabelled as a binary signature must not verify.
 #[test]
 fn certification_after_unknown_signature_fails() {
     let (_, pk) = setup_key();
@@ -117,6 +122,7 @@ fn certification_after_unknown_signature_fails() {
     config.typ = SignatureType::Binary;
     let relabelled = with_signature_of(config, certification);
 
+    // The literal data repeats the bytes the certification signs, so its hash matches.
     let certified = certified_data(&pk.primary_key.to_bytes().unwrap(), user.id.id());
 
     let mut bytes = Vec::new();
@@ -126,12 +132,15 @@ fn certification_after_unknown_signature_fails() {
     bytes.extend(literal(&certified));
     let msg = read(&bytes);
 
+    // Only the type check rejects the certification, and the shift applied it to the
+    // relabelled copy.
     for index in 0..3 {
         msg.verify_nested_explicit(index, &pk.primary_key)
             .unwrap_err();
     }
 }
 
+/// A one-pass signature without a hasher must still consume its trailing signature.
 #[test]
 fn one_pass_signature_without_hasher_keeps_its_signature() {
     let (sk, pk) = setup_key();
@@ -145,6 +154,8 @@ fn one_pass_signature_without_hasher_keeps_its_signature() {
         )
     };
 
+    // Trailing signatures pair with one-pass signatures in reverse order. The unknown
+    // signature belongs to the first one-pass signature, the one without a hasher.
     let mut bytes = Vec::new();
     ops(HashAlgorithm::Private10)
         .to_writer_with_header(&mut bytes)
