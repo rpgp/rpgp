@@ -18,11 +18,6 @@ impl ElgamalPublicParams {
         self.encrypt_only
     }
 
-    /// The prime modulus `p`.
-    pub(crate) fn p(&self) -> &Mpi {
-        &self.p
-    }
-
     pub fn try_from_reader<B: BufRead>(mut i: B, encrypt_only: bool) -> Result<Self> {
         // MPI of Elgamal prime p
         let p = Mpi::try_from_reader(&mut i)?;
@@ -39,6 +34,24 @@ impl ElgamalPublicParams {
         };
 
         Ok(params)
+    }
+}
+
+#[cfg(feature = "elgamal")]
+impl ElgamalPublicParams {
+    /// The prime modulus `p`.
+    pub(crate) fn p(&self) -> &Mpi {
+        &self.p
+    }
+
+    /// The group generator `g`.
+    pub(crate) fn g(&self) -> &Mpi {
+        &self.g
+    }
+
+    /// The public value `y = g^x mod p`.
+    pub(crate) fn y(&self) -> &Mpi {
+        &self.y
     }
 }
 

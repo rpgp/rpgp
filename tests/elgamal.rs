@@ -1,14 +1,21 @@
-//! Decryption with Elgamal (algorithm 16) subkeys.
+//! Encryption and decryption with Elgamal (algorithm 16) subkeys.
 //!
 //! GnuPG 2.5.24 made the keys and messages in `tests/elgamal`. Each key is a DSA 2048 primary
 //! with a 1024, 2048 or 3072-bit Elgamal subkey, and the 2048-bit key has the passphrase
 //! `elgamal`. The `*.default.asc` messages use GnuPG's default OCB encryption. The
 //! `*.seipdv1.asc` ones use SEIPDv1, made after dropping AEAD from the keys' preferences.
 
+#![cfg(feature = "elgamal")]
+
 use pgp::{
-    composed::{DecryptionOptions, Deserializable, Message, SignedSecretKey, TheRing},
+    composed::{
+        DecryptionOptions, Deserializable, Message, MessageBuilder, SignedSecretKey, TheRing,
+    },
+    crypto::sym::SymmetricKeyAlgorithm,
     types::Password,
 };
+use rand::SeedableRng;
+use rand_chacha::ChaCha8Rng;
 
 const PLAINTEXT: &str = "Hello, Elgamal.\n";
 
@@ -107,5 +114,29 @@ fn rejects_a_corrupted_session_key_instead_of_panicking() {
             result.is_err(),
             "a flipped bit at offset {offset} must not decrypt"
         );
+    }
+}
+
+#[test]
+fn encrypts_to_elgamal_subkeys_and_decrypts_again() {
+    let _ = pretty_env_logger::try_init();
+    let mut rng = ChaCha8Rng::seed_from_u64(0);
+
+    for (bits, password) in [(1024, ""), (2048, "elgamal"), (3072, "")] {
+        let key_file = format!("tests/elgamal/elg{bits}.sec.asc");
+        let (key, _) = SignedSecretKey::from_armor_file(&key_file).unwrap();
+        let public = key.to_public_key();
+
+        let mut builder = MessageBuilder::from_bytes("", PLAINTEXT.as_bytes())
+            .seipd_v1(&mut rng, SymmetricKeyAlgorithm::AES256);
+        builder
+            .encrypt_to_key(&mut rng, &public.public_subkeys[0])
+            .unwrap();
+        let encrypted = builder.to_vec(&mut rng).unwrap();
+
+        let msg = Message::from_bytes(&encrypted[..]).unwrap();
+        let plain =
+            decrypt(&key_file, password, msg).unwrap_or_else(|err| panic!("{bits}: {err:?}"));
+        assert_eq!(plain, PLAINTEXT, "{bits}");
     }
 }

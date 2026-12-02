@@ -427,6 +427,7 @@ impl PlainSecretParams {
             (PlainSecretParams::RSA(priv_key), PkeskBytes::Rsa { mpi }) => {
                 priv_key.decrypt(&mpi.to_owned())?
             }
+            #[cfg(feature = "elgamal")]
             (PlainSecretParams::Elgamal(priv_key), PkeskBytes::Elgamal { first, second }) => {
                 // RFC 9580 (section 5.1.4) only defines Elgamal for v3 PKESK.
                 ensure!(
