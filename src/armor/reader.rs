@@ -6,9 +6,10 @@ use byteorder::{BigEndian, ByteOrder};
 use nom::{
     AsChar, IResult, Input, Parser,
     branch::alt,
-    bytes::streaming::{tag, take, take_until, take_until1},
+    bytes::streaming::{tag, take, take_until},
     character::streaming::{digit1, line_ending, not_line_ending, space0},
     combinator::{complete, map, map_res, opt, success, value},
+    error::ErrorKind,
     multi::many0,
     sequence::{delimited, pair, preceded, terminated},
 };
@@ -191,30 +192,24 @@ fn armor_header_line(i: &[u8]) -> IResult<&[u8], BlockType> {
 
 /// Parses a single key value pair, for the header.
 fn key_value_pair(i: &[u8]) -> IResult<&[u8], (&str, &str)> {
-    let (i, key) = map_res(
-        alt((
-            complete(take_until1(":\r\n")),
-            complete(take_until1(":\n")),
-            complete(take_until1(": ")),
-        )),
-        str::from_utf8,
-    )
-    .parse(i)?;
+    let error = |kind| nom::Err::Error(nom::error::Error::new(i, kind));
 
-    // consume the ":"
-    let (i, _) = tag(":")(i)?;
-    let (i, t) = alt((tag(" "), line_ending)).parse(i)?;
+    // Searching only the current line keeps parsing many header lines linear.
+    let (rest, line) = terminated(not_line_ending, line_ending).parse(i)?;
+    let line = str::from_utf8(line).map_err(|_| error(ErrorKind::MapRes))?;
 
-    let (i, value) = if t == b" " {
-        let (i, value) = map_res(not_line_ending, str::from_utf8).parse(i)?;
-        let (i, _) = line_ending(i)?;
-        (i, value)
-    } else {
+    let (key, value) = match line.strip_suffix(':') {
         // empty value
-        (i, "")
+        Some(key) => (key, ""),
+        None => line
+            .split_once(": ")
+            .ok_or_else(|| error(ErrorKind::TakeUntil))?,
     };
+    if key.is_empty() {
+        return Err(error(ErrorKind::TakeUntil));
+    }
 
-    Ok((i, (key, value)))
+    Ok((rest, (key, value)))
 }
 
 /// Parses a list of key value pairs.
@@ -1172,6 +1167,12 @@ RrvW21RoMfltDA==
                 vec![("hello", "world"), ("cool", "stuff")]
             ),
             "with rest"
+        );
+
+        assert_eq!(
+            key_value_pairs(&b"hello: world\ncool:\n"[..]).unwrap(),
+            (&b""[..], vec![("hello", "world"), ("cool", "")]),
+            "empty after value"
         );
     }
 

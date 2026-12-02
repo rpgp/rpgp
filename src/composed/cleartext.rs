@@ -378,6 +378,7 @@ fn read_cleartext_body<B: BufRead>(b: &mut B) -> Result<(String, String)> {
     let mut out = String::new();
 
     loop {
+        let line_start = out.len();
         let read = b.read_line(&mut out)?;
         // early end
         if read == 0 {
@@ -389,8 +390,13 @@ fn read_cleartext_body<B: BufRead>(b: &mut B) -> Result<(String, String)> {
             return Ok(("".to_string(), out));
         }
 
-        // Look for header start in the last line
-        if let Some(pos) = out.rfind("\n-----") {
+        // Look for header start in the last line, including the line break before it
+        let search_start = line_start.saturating_sub(1);
+        if let Some(pos) = out
+            .get(search_start..)
+            .and_then(|tail| tail.find("\n-----"))
+            .map(|pos| search_start + pos)
+        {
             // found our end
             let rest = out.split_off(pos + 1);
 
