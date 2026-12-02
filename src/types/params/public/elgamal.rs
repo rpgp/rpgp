@@ -18,6 +18,11 @@ impl ElgamalPublicParams {
         self.encrypt_only
     }
 
+    /// The prime modulus `p`.
+    pub(crate) fn p(&self) -> &Mpi {
+        &self.p
+    }
+
     pub fn try_from_reader<B: BufRead>(mut i: B, encrypt_only: bool) -> Result<Self> {
         // MPI of Elgamal prime p
         let p = Mpi::try_from_reader(&mut i)?;
