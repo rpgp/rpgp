@@ -623,6 +623,9 @@ pub fn encrypt<R: CryptoRng + Rng>(
 
             // derive shared secret
             let shared_secret = our_secret.diffie_hellman(their_public);
+            if !shared_secret.was_contributory() {
+                bail!("All-zero x25519 shared secret");
+            }
 
             // Encode public point: prefix with 0x40
             let mut encoded_public = Vec::with_capacity(33);
@@ -718,6 +721,18 @@ mod tests {
         composed::{Deserializable, Message, SignedSecretKey},
         types::Password,
     };
+
+    #[test]
+    fn encrypt_to_small_order_point_fails() {
+        let params = EcdhPublicParams::Curve25519Legacy {
+            p: PublicKey::from([0u8; 32]),
+            hash: HashAlgorithm::Sha256,
+            alg_sym: SymmetricKeyAlgorithm::AES128,
+            ecdh_kdf_type: EcdhKdfType::Native,
+        };
+        let rng = ChaChaRng::seed_from_u64(0);
+        assert!(encrypt(rng, &params, &[0u8; 20], &[0u8; 16]).is_err());
+    }
 
     #[test]
     #[ignore]
