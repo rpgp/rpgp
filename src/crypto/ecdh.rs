@@ -624,7 +624,7 @@ pub fn encrypt<R: CryptoRng + Rng>(
             // derive shared secret
             let shared_secret = our_secret.diffie_hellman(their_public);
             if !shared_secret.was_contributory() {
-                bail!("All zero x25519 shared secret");
+                bail!("All-zero x25519 shared secret");
             }
 
             // Encode public point: prefix with 0x40

@@ -98,7 +98,7 @@ impl Decryptor for SecretKey {
             // derive shared secret
             let shared_secret = our_secret.diffie_hellman(&their_public);
             if !shared_secret.was_contributory() {
-                bail!("All zero x25519 shared secret");
+                bail!("All-zero x25519 shared secret");
             }
 
             shared_secret.to_bytes()
