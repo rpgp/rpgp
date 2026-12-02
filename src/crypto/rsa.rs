@@ -4,7 +4,7 @@ use num_bigint::ModInverse;
 use rand::{CryptoRng, Rng};
 use ripemd::Ripemd160;
 use rsa::{
-    RsaPrivateKey, RsaPublicKey,
+    BigUint, RsaPrivateKey, RsaPublicKey,
     pkcs1v15::{Pkcs1v15Encrypt, Signature as RsaSignature, SigningKey, VerifyingKey},
     traits::{PrivateKeyParts, PublicKeyParts},
 };
@@ -79,12 +79,7 @@ impl SecretKey {
         let [p, q, ..] = self.0.primes() else {
             bail!("RSA private key has fewer than two primes");
         };
-        let u = p
-            .clone()
-            .mod_inverse(q)
-            .expect("invalid prime")
-            .to_biguint()
-            .expect("invalid prime");
+        let u = compute_u(p, q)?;
 
         Ok((Mpi::from(d), Mpi::from(p), Mpi::from(q), Mpi::from(u)))
     }
@@ -100,18 +95,20 @@ impl SecretKey {
             bail!("RSA private key has fewer than two primes");
         };
         let d = self.0.d().to_bytes_be();
-        let u = p
-            .clone()
-            .mod_inverse(q)
-            .expect("invalid prime")
-            .to_biguint()
-            .expect("invalid prime")
-            .to_bytes_be();
+        let u = compute_u(p, q)?.to_bytes_be();
         let p = p.to_bytes_be();
         let q = q.to_bytes_be();
 
         Ok((d, p, q, u))
     }
+}
+
+/// Returns `u`, the inverse of `p` modulo `q`.
+fn compute_u(p: &BigUint, q: &BigUint) -> Result<BigUint> {
+    p.clone()
+        .mod_inverse(q)
+        .and_then(|u| u.to_biguint())
+        .ok_or_else(|| format_err!("RSA primes are not coprime"))
 }
 
 impl From<&SecretKey> for RsaPublicParams {
