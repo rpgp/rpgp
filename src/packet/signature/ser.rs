@@ -152,7 +152,7 @@ impl Serialize for SubpacketData {
                 writer.write_all(id.as_ref())?;
             }
             SubpacketData::PreferredSymmetricAlgorithms(algs) => {
-                writer.write_all(&algs.iter().map(|&alg| u8::from(alg)).collect::<Vec<_>>())?;
+                algs.to_writer(writer)?;
             }
             SubpacketData::PreferredHashAlgorithms(algs) => {
                 writer.write_all(&algs.iter().map(|&alg| alg.into()).collect::<Vec<_>>())?;
@@ -260,7 +260,7 @@ impl Serialize for SubpacketData {
             SubpacketData::SignatureExpirationTime(d) => d.write_len(),
             SubpacketData::KeyExpirationTime(d) => d.write_len(),
             SubpacketData::IssuerKeyId(_) => 8,
-            SubpacketData::PreferredSymmetricAlgorithms(algs) => algs.len(),
+            SubpacketData::PreferredSymmetricAlgorithms(algs) => algs.write_len(),
             SubpacketData::PreferredHashAlgorithms(algs) => algs.len(),
             SubpacketData::PreferredCompressionAlgorithms(algs) => algs.len(),
             SubpacketData::KeyServerPreferences(prefs) => prefs.len(),

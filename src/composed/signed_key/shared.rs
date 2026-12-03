@@ -11,7 +11,10 @@ use crate::{
         signed_key::{SignedPublicKey, SignedSecretKey},
     },
     errors::{Result, ensure},
-    packet::{self, Features, KeyFlags, PacketTrait, PreferredAeadAlgorithms, SignatureVersion},
+    packet::{
+        self, Features, KeyFlags, PacketTrait, PreferredAeadAlgorithms,
+        PreferredSymmetricAlgorithms, SignatureVersion,
+    },
     ser::Serialize,
     types::{KeyVersion, PacketLength, SignedUser, SignedUserAttribute, VerifyingKey},
 };
@@ -178,8 +181,9 @@ impl SignedKeyDetails {
             let keyflags = first_dks.key_flags();
             let features = first_dks.features();
 
-            let preferred_symmetric_algorithms =
-                SmallVec::from_slice(first_dks.preferred_symmetric_algs());
+            let preferred_symmetric_algorithms = first_dks
+                .preferred_symmetric_algs()
+                .map_or_else(PreferredSymmetricAlgorithms::default, |algs| algs.clone());
             let preferred_hash_algorithms = SmallVec::from_slice(first_dks.preferred_hash_algs());
             let preferred_compression_algorithms =
                 SmallVec::from_slice(first_dks.preferred_compression_algs());
@@ -229,8 +233,9 @@ impl SignedKeyDetails {
             let keyflags = primary_sig.key_flags();
             let features = primary_sig.features();
 
-            let preferred_symmetric_algorithms =
-                SmallVec::from_slice(primary_sig.preferred_symmetric_algs());
+            let preferred_symmetric_algorithms = primary_sig
+                .preferred_symmetric_algs()
+                .map_or_else(PreferredSymmetricAlgorithms::default, |algs| algs.clone());
             let preferred_hash_algorithms = SmallVec::from_slice(primary_sig.preferred_hash_algs());
             let preferred_compression_algorithms =
                 SmallVec::from_slice(primary_sig.preferred_compression_algs());

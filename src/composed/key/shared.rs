@@ -4,11 +4,11 @@ use smallvec::SmallVec;
 
 use crate::{
     composed::SignedKeyDetails,
-    crypto::{hash::HashAlgorithm, sym::SymmetricKeyAlgorithm},
+    crypto::hash::HashAlgorithm,
     errors::Result,
     packet::{
-        Features, KeyFlags, PacketTrait, PreferredAeadAlgorithms, SignatureConfig, SignatureType,
-        Subpacket, SubpacketData, UserAttribute, UserId,
+        Features, KeyFlags, PacketTrait, PreferredAeadAlgorithms, PreferredSymmetricAlgorithms,
+        SignatureConfig, SignatureType, Subpacket, SubpacketData, UserAttribute, UserId,
     },
     ser::Serialize,
     types::{self, CompressionAlgorithm, KeyVersion, Password, SigningKey, Timestamp},
@@ -23,7 +23,7 @@ pub struct KeyDetails {
     user_attributes: Vec<UserAttribute>,
     keyflags: KeyFlags,
     features: Features,
-    preferred_symmetric_algorithms: SmallVec<[SymmetricKeyAlgorithm; 8]>,
+    preferred_symmetric_algorithms: PreferredSymmetricAlgorithms,
     preferred_hash_algorithms: SmallVec<[HashAlgorithm; 8]>,
     preferred_compression_algorithms: SmallVec<[CompressionAlgorithm; 8]>,
     preferred_aead_algorithms: PreferredAeadAlgorithms,
@@ -37,7 +37,7 @@ impl KeyDetails {
         user_attributes: Vec<UserAttribute>,
         keyflags: KeyFlags,
         features: Features,
-        preferred_symmetric_algorithms: SmallVec<[SymmetricKeyAlgorithm; 8]>,
+        preferred_symmetric_algorithms: PreferredSymmetricAlgorithms,
         preferred_hash_algorithms: SmallVec<[HashAlgorithm; 8]>,
         preferred_compression_algorithms: SmallVec<[CompressionAlgorithm; 8]>,
         preferred_aead_algorithms: PreferredAeadAlgorithms,

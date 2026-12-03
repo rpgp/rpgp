@@ -1,8 +1,7 @@
 use bitfields::bitfield;
 use byteorder::WriteBytesExt;
 
-use crate::errors::Result;
-use crate::ser::Serialize;
+use crate::{errors::Result, ser::Serialize};
 
 /// Features signature subpacket.
 ///
@@ -156,8 +155,9 @@ pub struct KnownFeatures {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use proptest::prelude::*;
+
+    use super::*;
 
     impl Arbitrary for Features {
         type Parameters = ();
