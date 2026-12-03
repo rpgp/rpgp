@@ -11,13 +11,12 @@ use crate::{
     errors::Result,
     packet::{
         Features, IssuerFingerprint, KeyFlags, Notation, PreferredAeadAlgorithms,
-        PreferredSymmetricAlgorithms, RevocationReason, Signature,
+        PreferredCompressionAlgorithms, PreferredHashAlgorithms, PreferredSymmetricAlgorithms,
+        RevocationReason, Signature,
     },
     parsing_reader::BufReadParsing,
     ser::Serialize,
-    types::{
-        CompressionAlgorithm, ExpirationDuration, Fingerprint, KeyId, RevocationKey, Timestamp,
-    },
+    types::{ExpirationDuration, Fingerprint, KeyId, RevocationKey, Timestamp},
 };
 
 #[derive(Debug, PartialEq, Eq, Copy, Clone)]
@@ -298,25 +297,9 @@ pub enum SubpacketData {
     /// Renamed to "Preferred Symmetric Ciphers for v1 SEIPD" in RFC 9580
     PreferredSymmetricAlgorithms(PreferredSymmetricAlgorithms),
     /// List of hash algorithms that indicate which algorithms the key holder prefers to use.
-    PreferredHashAlgorithms(
-        #[cfg_attr(
-            test,
-            proptest(
-                strategy = "prop::collection::vec(any::<HashAlgorithm>(), 0..=8).prop_map(SmallVec::from_vec)"
-            )
-        )]
-        SmallVec<[HashAlgorithm; 8]>,
-    ),
+    PreferredHashAlgorithms(PreferredHashAlgorithms),
     /// List of compression algorithms that indicate which algorithms the key holder prefers to use.
-    PreferredCompressionAlgorithms(
-        #[cfg_attr(
-            test,
-            proptest(
-                strategy = "prop::collection::vec(any::<CompressionAlgorithm>(), 0..=8).prop_map(SmallVec::from_vec)"
-            )
-        )]
-        SmallVec<[CompressionAlgorithm; 8]>,
-    ),
+    PreferredCompressionAlgorithms(PreferredCompressionAlgorithms),
     KeyServerPreferences(
         #[debug("{}", hex::encode(_0))]
         #[cfg_attr(

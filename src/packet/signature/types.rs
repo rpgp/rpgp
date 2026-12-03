@@ -20,8 +20,8 @@ use crate::{
     },
     ser::Serialize,
     types::{
-        self, CompressionAlgorithm, ExpirationDuration, KeyDetails, KeyId, KeyVersion,
-        PacketLength, SignatureBytes, Tag, Timestamp, VerifyingKey,
+        self, ExpirationDuration, KeyDetails, KeyId, KeyVersion, PacketLength, SignatureBytes, Tag,
+        Timestamp, VerifyingKey,
     },
 };
 
@@ -30,6 +30,8 @@ mod issuer_fingerprint;
 mod key_flags;
 mod notation;
 mod preferred_aead_algorithms;
+mod preferred_compression_algorithms;
+mod preferred_hash_algorithms;
 mod preferred_symmetric_algorithms;
 mod revocation_reason;
 
@@ -38,6 +40,8 @@ pub use issuer_fingerprint::IssuerFingerprint;
 pub use key_flags::KeyFlags;
 pub use notation::Notation;
 pub use preferred_aead_algorithms::PreferredAeadAlgorithms;
+pub use preferred_compression_algorithms::PreferredCompressionAlgorithms;
+pub use preferred_hash_algorithms::PreferredHashAlgorithms;
 pub use preferred_symmetric_algorithms::PreferredSymmetricAlgorithms;
 pub use revocation_reason::{RevocationCode, RevocationReason};
 
@@ -899,26 +903,22 @@ impl Signature {
         })
     }
 
-    pub fn preferred_hash_algs(&self) -> &[HashAlgorithm] {
-        self.config()
-            .and_then(|c| {
-                c.hashed_subpackets().find_map(|p| match &p.data {
-                    SubpacketData::PreferredHashAlgorithms(d) => Some(&d[..]),
-                    _ => None,
-                })
+    pub fn preferred_hash_algs(&self) -> Option<&PreferredHashAlgorithms> {
+        self.config().and_then(|c| {
+            c.hashed_subpackets().find_map(|p| match &p.data {
+                SubpacketData::PreferredHashAlgorithms(d) => Some(d),
+                _ => None,
             })
-            .unwrap_or_else(|| &[][..])
+        })
     }
 
-    pub fn preferred_compression_algs(&self) -> &[CompressionAlgorithm] {
-        self.config()
-            .and_then(|c| {
-                c.hashed_subpackets().find_map(|p| match &p.data {
-                    SubpacketData::PreferredCompressionAlgorithms(d) => Some(&d[..]),
-                    _ => None,
-                })
+    pub fn preferred_compression_algs(&self) -> Option<&PreferredCompressionAlgorithms> {
+        self.config().and_then(|c| {
+            c.hashed_subpackets().find_map(|p| match &p.data {
+                SubpacketData::PreferredCompressionAlgorithms(d) => Some(d),
+                _ => None,
             })
-            .unwrap_or_else(|| &[][..])
+        })
     }
 
     pub fn key_server_prefs(&self) -> &[u8] {
