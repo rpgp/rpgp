@@ -7,14 +7,11 @@ use proptest::prelude::*;
 use smallvec::SmallVec;
 
 use crate::{
-    crypto::{
-        aead::AeadAlgorithm, hash::HashAlgorithm, public_key::PublicKeyAlgorithm,
-        sym::SymmetricKeyAlgorithm,
-    },
+    crypto::{aead::AeadAlgorithm, hash::HashAlgorithm, public_key::PublicKeyAlgorithm},
     errors::Result,
     packet::{
-        Features, IssuerFingerprint, KeyFlags, Notation, PreferredAeadAlgorithms, RevocationReason,
-        Signature,
+        Features, IssuerFingerprint, KeyFlags, Notation, PreferredAeadAlgorithms,
+        PreferredSymmetricAlgorithms, RevocationReason, Signature,
     },
     parsing_reader::BufReadParsing,
     ser::Serialize,
@@ -299,15 +296,7 @@ pub enum SubpacketData {
     IssuerKeyId(KeyId),
     /// List of symmetric algorithms that indicate which algorithms the key holder prefers to use.
     /// Renamed to "Preferred Symmetric Ciphers for v1 SEIPD" in RFC 9580
-    PreferredSymmetricAlgorithms(
-        #[cfg_attr(
-            test,
-            proptest(
-                strategy = "prop::collection::vec(any::<SymmetricKeyAlgorithm>(), 0..=8).prop_map(SmallVec::from_vec)"
-            )
-        )]
-        SmallVec<[SymmetricKeyAlgorithm; 8]>,
-    ),
+    PreferredSymmetricAlgorithms(PreferredSymmetricAlgorithms),
     /// List of hash algorithms that indicate which algorithms the key holder prefers to use.
     PreferredHashAlgorithms(
         #[cfg_attr(

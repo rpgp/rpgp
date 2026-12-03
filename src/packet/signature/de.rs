@@ -4,13 +4,11 @@ use log::{debug, warn};
 use smallvec::SmallVec;
 
 use super::{
-    KeyFlags, PreferredAeadAlgorithms, RevocationReason, Signature, SignatureType, SignatureVersion,
+    KeyFlags, PreferredAeadAlgorithms, PreferredSymmetricAlgorithms, RevocationReason, Signature,
+    SignatureType, SignatureVersion,
 };
 use crate::{
-    crypto::{
-        aead::AeadAlgorithm, hash::HashAlgorithm, public_key::PublicKeyAlgorithm,
-        sym::SymmetricKeyAlgorithm,
-    },
+    crypto::{aead::AeadAlgorithm, hash::HashAlgorithm, public_key::PublicKeyAlgorithm},
     errors::{Result, bail, ensure, ensure_eq, format_err, unsupported_err},
     packet::{Notation, PacketHeader, Subpacket, SubpacketData, SubpacketLength, SubpacketType},
     parsing_reader::BufReadParsing,
@@ -450,14 +448,12 @@ fn key_expiration<B: BufRead>(i: B) -> Result<SubpacketData> {
 
 /// Parse a Preferred Symmetric Ciphers for v1 SEIPD subpacket
 /// Ref: https://www.rfc-editor.org/rfc/rfc9580.html#preferred-v1-seipd
-fn pref_sym_alg<B: BufRead>(mut i: B) -> Result<SubpacketData> {
-    let mut list = SmallVec::<[SymmetricKeyAlgorithm; 8]>::new();
-    while i.has_remaining()? {
-        let alg = i.read_u8().map(SymmetricKeyAlgorithm::from)?;
-        list.push(alg);
-    }
+fn pref_sym_alg<B: BufRead>(i: B) -> Result<SubpacketData> {
+    let preferred_sym_algorithms = PreferredSymmetricAlgorithms::try_from_reader(i)?;
 
-    Ok(SubpacketData::PreferredSymmetricAlgorithms(list))
+    Ok(SubpacketData::PreferredSymmetricAlgorithms(
+        preferred_sym_algorithms,
+    ))
 }
 
 /// Parse a Preferred AEAD Ciphersuites subpacket (for SEIPD v2)
@@ -738,7 +734,10 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
-    use crate::composed::{Deserializable, DetachedSignature};
+    use crate::{
+        composed::{Deserializable, DetachedSignature},
+        crypto::sym::SymmetricKeyAlgorithm,
+    };
 
     proptest! {
         #[test]

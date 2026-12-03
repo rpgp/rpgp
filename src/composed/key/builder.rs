@@ -13,10 +13,13 @@ use crate::{
     composed::{KeyDetails, SignedSecretKey},
     crypto::{
         dsa, ecc_curve::ECCCurve, ecdh, ecdsa, ed448, ed25519, eddsa_legacy, hash::HashAlgorithm,
-        public_key::PublicKeyAlgorithm, rsa, sym::SymmetricKeyAlgorithm, x448, x25519,
+        public_key::PublicKeyAlgorithm, rsa, x448, x25519,
     },
     errors::Result,
-    packet::{self, KeyFlags, PreferredAeadAlgorithms, PubKeyInner, UserAttribute, UserId},
+    packet::{
+        self, KeyFlags, PreferredAeadAlgorithms, PreferredSymmetricAlgorithms, PubKeyInner,
+        UserAttribute, UserId,
+    },
     types::{
         self, CompressionAlgorithm, Password, PlainSecretParams, PublicParams, S2kParams, Timestamp,
     },
@@ -77,7 +80,7 @@ pub struct SecretKeyParams {
     // -- Public-facing preferences on the certificate
     /// List of symmetric algorithms that indicate which algorithms the key holder prefers to use.
     #[builder(default)]
-    preferred_symmetric_algorithms: SmallVec<[SymmetricKeyAlgorithm; 8]>,
+    preferred_symmetric_algorithms: PreferredSymmetricAlgorithms,
     /// List of hash algorithms that indicate which algorithms the key holder prefers to use.
     #[builder(default)]
     preferred_hash_algorithms: SmallVec<[HashAlgorithm; 8]>,
@@ -646,6 +649,7 @@ mod tests {
     use super::*;
     use crate::{
         composed::{Deserializable, SignedPublicKey, SignedSecretKey},
+        crypto::sym::SymmetricKeyAlgorithm,
         packet::Features,
         types::KeyVersion,
     };
@@ -682,11 +686,14 @@ mod tests {
             .can_certify(true)
             .can_sign(true)
             .primary_user_id("Me <me@mail.com>".into())
-            .preferred_symmetric_algorithms(smallvec![
-                SymmetricKeyAlgorithm::AES256,
-                SymmetricKeyAlgorithm::AES192,
-                SymmetricKeyAlgorithm::AES128,
-            ])
+            .preferred_symmetric_algorithms(
+                vec![
+                    SymmetricKeyAlgorithm::AES256,
+                    SymmetricKeyAlgorithm::AES192,
+                    SymmetricKeyAlgorithm::AES128,
+                ]
+                .into(),
+            )
             .preferred_hash_algorithms(smallvec![
                 HashAlgorithm::Sha256,
                 HashAlgorithm::Sha384,
@@ -811,11 +818,11 @@ mod tests {
             .can_sign(true)
             .primary_user_id("Me-X <me-25519-legacy@mail.com>".into())
             .passphrase(None)
-            .preferred_symmetric_algorithms(smallvec![
+            .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([
                 SymmetricKeyAlgorithm::AES256,
                 SymmetricKeyAlgorithm::AES192,
                 SymmetricKeyAlgorithm::AES128,
-            ])
+            ]))
             .preferred_hash_algorithms(smallvec![
                 HashAlgorithm::Sha256,
                 HashAlgorithm::Sha384,
@@ -909,11 +916,11 @@ mod tests {
             .can_sign(true)
             .primary_user_id("Me-X <me-25519-rfc9580@mail.com>".into())
             .passphrase(None)
-            .preferred_symmetric_algorithms(smallvec![
+            .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([
                 SymmetricKeyAlgorithm::AES256,
                 SymmetricKeyAlgorithm::AES192,
                 SymmetricKeyAlgorithm::AES128,
-            ])
+            ]))
             .preferred_hash_algorithms(smallvec![
                 HashAlgorithm::Sha256,
                 HashAlgorithm::Sha384,
@@ -983,11 +990,11 @@ mod tests {
             .can_sign(true)
             .primary_user_id("Me-X <me-ecdsa@mail.com>".into())
             .passphrase(None)
-            .preferred_symmetric_algorithms(smallvec![
+            .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([
                 SymmetricKeyAlgorithm::AES256,
                 SymmetricKeyAlgorithm::AES192,
                 SymmetricKeyAlgorithm::AES128,
-            ])
+            ]))
             .preferred_hash_algorithms(smallvec![
                 HashAlgorithm::Sha256,
                 HashAlgorithm::Sha384,
@@ -1128,11 +1135,11 @@ mod tests {
             .can_sign(true)
             .primary_user_id("Me-X <me-dsa@mail.com>".into())
             .passphrase(None)
-            .preferred_symmetric_algorithms(smallvec![
+            .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([
                 SymmetricKeyAlgorithm::AES256,
                 SymmetricKeyAlgorithm::AES192,
                 SymmetricKeyAlgorithm::AES128,
-            ])
+            ]))
             .preferred_hash_algorithms(smallvec![
                 HashAlgorithm::Sha256,
                 HashAlgorithm::Sha384,
@@ -1257,11 +1264,11 @@ mod tests {
             .can_sign(true)
             .primary_user_id("Me-X <me-448-rfc9580@mail.com>".into())
             .passphrase(None)
-            .preferred_symmetric_algorithms(smallvec![
+            .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([
                 SymmetricKeyAlgorithm::AES256,
                 SymmetricKeyAlgorithm::AES192,
                 SymmetricKeyAlgorithm::AES128,
-            ])
+            ]))
             .preferred_hash_algorithms(smallvec![HashAlgorithm::Sha3_512, HashAlgorithm::Sha512,])
             .preferred_compression_algorithms(smallvec![
                 CompressionAlgorithm::ZLIB,
@@ -1388,7 +1395,9 @@ mod tests {
             .can_certify(true)
             .can_sign(true)
             .primary_user_id("alice".into())
-            .preferred_symmetric_algorithms(smallvec![SymmetricKeyAlgorithm::AES256])
+            .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([
+                SymmetricKeyAlgorithm::AES256,
+            ]))
             .preferred_hash_algorithms(smallvec![HashAlgorithm::Sha512])
             .preferred_compression_algorithms(smallvec![CompressionAlgorithm::ZLIB])
             .subkey(
@@ -1436,7 +1445,9 @@ mod tests {
             .key_type(KeyType::Ed25519)
             .can_certify(true)
             .can_sign(true)
-            .preferred_symmetric_algorithms(smallvec![SymmetricKeyAlgorithm::AES256])
+            .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([
+                SymmetricKeyAlgorithm::AES256,
+            ]))
             .preferred_hash_algorithms(smallvec![HashAlgorithm::Sha512])
             .preferred_compression_algorithms(smallvec![CompressionAlgorithm::ZLIB])
             .subkey(
@@ -1460,7 +1471,9 @@ mod tests {
             .can_certify(true)
             .can_sign(true)
             .primary_user_id("alice".into())
-            .preferred_symmetric_algorithms(smallvec![SymmetricKeyAlgorithm::AES256])
+            .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([
+                SymmetricKeyAlgorithm::AES256,
+            ]))
             .preferred_hash_algorithms(smallvec![HashAlgorithm::Sha512])
             .preferred_compression_algorithms(smallvec![CompressionAlgorithm::ZLIB])
             .subkey(
@@ -1484,7 +1497,9 @@ mod tests {
             .can_certify(true)
             .can_sign(true)
             .primary_user_id("alice".into())
-            .preferred_symmetric_algorithms(smallvec![SymmetricKeyAlgorithm::AES256])
+            .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([
+                SymmetricKeyAlgorithm::AES256,
+            ]))
             .preferred_hash_algorithms(smallvec![HashAlgorithm::Sha512])
             .preferred_compression_algorithms(smallvec![CompressionAlgorithm::ZLIB])
             .subkey(
@@ -1511,7 +1526,9 @@ mod tests {
             .can_sign(true)
             .feature_seipd_v2(true)
             .primary_user_id("alice".into())
-            .preferred_symmetric_algorithms(smallvec![SymmetricKeyAlgorithm::AES256])
+            .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([
+                SymmetricKeyAlgorithm::AES256,
+            ]))
             .preferred_hash_algorithms(smallvec![HashAlgorithm::Sha512])
             .preferred_compression_algorithms(smallvec![CompressionAlgorithm::ZLIB])
             .subkey(
@@ -1574,7 +1591,9 @@ mod tests {
             .can_sign(true)
             .feature_seipd_v1(false) // signal that we don't like seipdv1
             .feature_seipd_v2(true)
-            .preferred_symmetric_algorithms(smallvec![SymmetricKeyAlgorithm::AES256])
+            .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([
+                SymmetricKeyAlgorithm::AES256,
+            ]))
             .preferred_hash_algorithms(smallvec![HashAlgorithm::Sha512])
             .preferred_compression_algorithms(smallvec![CompressionAlgorithm::ZLIB])
             .subkey(
@@ -1637,7 +1656,9 @@ mod tests {
             .can_sign(true)
             .primary_user_id("Me-X <me-ml-kem-x25519-rfc9580@mail.com>".into())
             .passphrase(None)
-            .preferred_symmetric_algorithms(smallvec![SymmetricKeyAlgorithm::AES256,])
+            .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([
+                SymmetricKeyAlgorithm::AES256,
+            ]))
             .preferred_hash_algorithms(smallvec![
                 HashAlgorithm::Sha256,
                 HashAlgorithm::Sha3_512,
@@ -1716,7 +1737,9 @@ mod tests {
             .can_sign(true)
             .primary_user_id("Me-X <me-ml-kem-x448-rfc9580@mail.com>".into())
             .passphrase(None)
-            .preferred_symmetric_algorithms(smallvec![SymmetricKeyAlgorithm::AES256,])
+            .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([
+                SymmetricKeyAlgorithm::AES256,
+            ]))
             .preferred_hash_algorithms(smallvec![
                 HashAlgorithm::Sha256,
                 HashAlgorithm::Sha3_512,
@@ -1863,7 +1886,9 @@ mod tests {
             .can_sign(true)
             .primary_user_id("Me-X me@mail.com>".into())
             .passphrase(None)
-            .preferred_symmetric_algorithms(smallvec![SymmetricKeyAlgorithm::AES256])
+            .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([
+                SymmetricKeyAlgorithm::AES256,
+            ]))
             .preferred_hash_algorithms(smallvec![sign_hash])
             .preferred_compression_algorithms(smallvec![
                 CompressionAlgorithm::ZLIB,

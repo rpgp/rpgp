@@ -1,11 +1,10 @@
+use std::io::BufRead;
+
 use byteorder::WriteBytesExt;
 use bytes::Bytes;
 use num_enum::{FromPrimitive, IntoPrimitive};
-use std::io::BufRead;
 
-use crate::errors::Result;
-use crate::parsing_reader::BufReadParsing;
-use crate::ser::Serialize;
+use crate::{errors::Result, parsing_reader::BufReadParsing, ser::Serialize};
 
 /// Value of a [`crate::packet::SubpacketData::RevocationReason`] signature subpacket
 ///
@@ -75,8 +74,9 @@ pub enum RevocationCode {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use proptest::prelude::*;
+
+    use super::*;
 
     impl Arbitrary for RevocationReason {
         type Parameters = ();

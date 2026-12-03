@@ -1,12 +1,10 @@
+use std::io::BufRead;
+
 use bitfields::bitfield;
 use byteorder::WriteBytesExt;
 use bytes::Bytes;
-use std::io::BufRead;
 
-use crate::errors::Result;
-use crate::parsing::BufParsing;
-use crate::parsing_reader::BufReadParsing;
-use crate::ser::Serialize;
+use crate::{errors::Result, parsing::BufParsing, parsing_reader::BufReadParsing, ser::Serialize};
 
 /// Key Flags signature subpacket
 ///
@@ -279,8 +277,9 @@ pub struct KnownKeyFlags {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use proptest::prelude::*;
+
+    use super::*;
 
     impl Arbitrary for KeyFlags {
         type Parameters = ();

@@ -2,12 +2,12 @@ use std::io::BufRead;
 
 use smallvec::SmallVec;
 
-use crate::crypto::aead::AeadAlgorithm;
-use crate::crypto::sym::SymmetricKeyAlgorithm;
-use crate::errors::Result;
-
-use crate::parsing_reader::BufReadParsing as _;
-use crate::ser::Serialize;
+use crate::{
+    crypto::{aead::AeadAlgorithm, sym::SymmetricKeyAlgorithm},
+    errors::Result,
+    parsing_reader::BufReadParsing as _,
+    ser::Serialize,
+};
 
 #[derive(Debug, PartialEq, Eq, Clone, Default)]
 pub struct PreferredAeadAlgorithms {
@@ -57,9 +57,9 @@ impl PreferredAeadAlgorithms {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     use proptest::prelude::*;
+
+    use super::*;
 
     impl Arbitrary for PreferredAeadAlgorithms {
         type Parameters = ();

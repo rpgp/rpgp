@@ -33,9 +33,9 @@ impl PartialEq<Fingerprint> for IssuerFingerprint {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     use proptest::prelude::*;
+
+    use super::*;
 
     impl Arbitrary for IssuerFingerprint {
         type Parameters = ();

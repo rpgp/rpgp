@@ -10,7 +10,6 @@ use crate::{
     crypto::{
         hash::{HashAlgorithm, WriteHasher},
         public_key::PublicKeyAlgorithm,
-        sym::SymmetricKeyAlgorithm,
     },
     errors::{Result, bail, ensure, ensure_eq, unimplemented_err, unsupported_err},
     line_writer::LineBreak,
@@ -31,6 +30,7 @@ mod issuer_fingerprint;
 mod key_flags;
 mod notation;
 mod preferred_aead_algorithms;
+mod preferred_symmetric_algorithms;
 mod revocation_reason;
 
 pub use features::{Features, KnownFeatures};
@@ -38,6 +38,7 @@ pub use issuer_fingerprint::IssuerFingerprint;
 pub use key_flags::KeyFlags;
 pub use notation::Notation;
 pub use preferred_aead_algorithms::PreferredAeadAlgorithms;
+pub use preferred_symmetric_algorithms::PreferredSymmetricAlgorithms;
 pub use revocation_reason::{RevocationCode, RevocationReason};
 
 /// Signature Packet
@@ -880,15 +881,13 @@ impl Signature {
             .unwrap_or_default()
     }
 
-    pub fn preferred_symmetric_algs(&self) -> &[SymmetricKeyAlgorithm] {
-        self.config()
-            .and_then(|c| {
-                c.hashed_subpackets().find_map(|p| match &p.data {
-                    SubpacketData::PreferredSymmetricAlgorithms(d) => Some(&d[..]),
-                    _ => None,
-                })
+    pub fn preferred_symmetric_algs(&self) -> Option<&PreferredSymmetricAlgorithms> {
+        self.config().and_then(|c| {
+            c.hashed_subpackets().find_map(|p| match &p.data {
+                SubpacketData::PreferredSymmetricAlgorithms(d) => Some(d),
+                _ => None,
             })
-            .unwrap_or_else(|| &[][..])
+        })
     }
 
     pub fn preferred_aead_algs(&self) -> Option<&PreferredAeadAlgorithms> {
