@@ -4,8 +4,8 @@ use log::{debug, warn};
 use smallvec::SmallVec;
 
 use super::{
-    KeyFlags, PreferredAeadAlgorithms, PreferredSymmetricAlgorithms, RevocationReason, Signature,
-    SignatureType, SignatureVersion,
+    KeyFlags, PreferredAeadAlgorithms, PreferredCompressionAlgorithms, PreferredHashAlgorithms,
+    PreferredSymmetricAlgorithms, RevocationReason, Signature, SignatureType, SignatureVersion,
 };
 use crate::{
     crypto::{aead::AeadAlgorithm, hash::HashAlgorithm, public_key::PublicKeyAlgorithm},
@@ -14,8 +14,8 @@ use crate::{
     parsing_reader::BufReadParsing,
     ser::Serialize,
     types::{
-        CompressionAlgorithm, ExpirationDuration, Fingerprint, KeyId, KeyVersion, Mpi,
-        PacketHeaderVersion, PacketLength, RevocationKey, SignatureBytes, Tag,
+        ExpirationDuration, Fingerprint, KeyId, KeyVersion, Mpi, PacketHeaderVersion, PacketLength,
+        RevocationKey, SignatureBytes, Tag,
     },
 };
 
@@ -466,28 +466,18 @@ fn pref_aead_alg<B: BufRead>(i: B) -> Result<SubpacketData> {
     ))
 }
 
-/// Parse a Preferred Hash Algorithms subpacket
-/// Ref: https://www.rfc-editor.org/rfc/rfc9580.html#name-preferred-hash-algorithms
-fn pref_hash_alg<B: BufRead>(mut i: B) -> Result<SubpacketData> {
-    let mut list = SmallVec::<[HashAlgorithm; 8]>::new();
-    while i.has_remaining()? {
-        let alg = i.read_u8().map(HashAlgorithm::from)?;
-        list.push(alg);
-    }
-
-    Ok(SubpacketData::PreferredHashAlgorithms(list))
+fn pref_hash_alg<B: BufRead>(i: B) -> Result<SubpacketData> {
+    let preferred_hash_algorithms = PreferredHashAlgorithms::try_from_reader(i)?;
+    Ok(SubpacketData::PreferredHashAlgorithms(
+        preferred_hash_algorithms,
+    ))
 }
 
-/// Parse a Preferred Compression Algorithms subpacket
-/// Ref: https://www.rfc-editor.org/rfc/rfc9580.html#name-preferred-compression-algor
-fn pref_com_alg<B: BufRead>(mut i: B) -> Result<SubpacketData> {
-    let mut list = SmallVec::<[CompressionAlgorithm; 8]>::new();
-    while i.has_remaining()? {
-        let alg = i.read_u8().map(CompressionAlgorithm::from)?;
-        list.push(alg);
-    }
-
-    Ok(SubpacketData::PreferredCompressionAlgorithms(list))
+fn pref_com_alg<B: BufRead>(i: B) -> Result<SubpacketData> {
+    let preferred_compression_algorithms = PreferredCompressionAlgorithms::try_from_reader(i)?;
+    Ok(SubpacketData::PreferredCompressionAlgorithms(
+        preferred_compression_algorithms,
+    ))
 }
 
 /// Parse a Signature Expiration Time subpacket

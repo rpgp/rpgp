@@ -1,17 +1,16 @@
 use aes_gcm::aead::rand_core::CryptoRng;
 use rand::Rng;
-use smallvec::SmallVec;
 
 use crate::{
     composed::SignedKeyDetails,
-    crypto::hash::HashAlgorithm,
     errors::Result,
     packet::{
-        Features, KeyFlags, PacketTrait, PreferredAeadAlgorithms, PreferredSymmetricAlgorithms,
-        SignatureConfig, SignatureType, Subpacket, SubpacketData, UserAttribute, UserId,
+        Features, KeyFlags, PacketTrait, PreferredAeadAlgorithms, PreferredCompressionAlgorithms,
+        PreferredHashAlgorithms, PreferredSymmetricAlgorithms, SignatureConfig, SignatureType,
+        Subpacket, SubpacketData, UserAttribute, UserId,
     },
     ser::Serialize,
-    types::{self, CompressionAlgorithm, KeyVersion, Password, SigningKey, Timestamp},
+    types::{self, KeyVersion, Password, SigningKey, Timestamp},
 };
 
 /// This specifies associated user id and attribute components, plus some metadata for producing
@@ -24,8 +23,8 @@ pub struct KeyDetails {
     keyflags: KeyFlags,
     features: Features,
     preferred_symmetric_algorithms: PreferredSymmetricAlgorithms,
-    preferred_hash_algorithms: SmallVec<[HashAlgorithm; 8]>,
-    preferred_compression_algorithms: SmallVec<[CompressionAlgorithm; 8]>,
+    preferred_hash_algorithms: PreferredHashAlgorithms,
+    preferred_compression_algorithms: PreferredCompressionAlgorithms,
     preferred_aead_algorithms: PreferredAeadAlgorithms,
 }
 
@@ -38,8 +37,8 @@ impl KeyDetails {
         keyflags: KeyFlags,
         features: Features,
         preferred_symmetric_algorithms: PreferredSymmetricAlgorithms,
-        preferred_hash_algorithms: SmallVec<[HashAlgorithm; 8]>,
-        preferred_compression_algorithms: SmallVec<[CompressionAlgorithm; 8]>,
+        preferred_hash_algorithms: PreferredHashAlgorithms,
+        preferred_compression_algorithms: PreferredCompressionAlgorithms,
         preferred_aead_algorithms: PreferredAeadAlgorithms,
     ) -> Self {
         KeyDetails {

@@ -155,10 +155,10 @@ impl Serialize for SubpacketData {
                 algs.to_writer(writer)?;
             }
             SubpacketData::PreferredHashAlgorithms(algs) => {
-                writer.write_all(&algs.iter().map(|&alg| alg.into()).collect::<Vec<_>>())?;
+                algs.to_writer(writer)?;
             }
             SubpacketData::PreferredCompressionAlgorithms(algs) => {
-                writer.write_all(&algs.iter().map(|&alg| u8::from(alg)).collect::<Vec<_>>())?;
+                algs.to_writer(writer)?;
             }
             SubpacketData::KeyServerPreferences(prefs) => {
                 writer.write_all(prefs)?;
@@ -261,8 +261,8 @@ impl Serialize for SubpacketData {
             SubpacketData::KeyExpirationTime(d) => d.write_len(),
             SubpacketData::IssuerKeyId(_) => 8,
             SubpacketData::PreferredSymmetricAlgorithms(algs) => algs.write_len(),
-            SubpacketData::PreferredHashAlgorithms(algs) => algs.len(),
-            SubpacketData::PreferredCompressionAlgorithms(algs) => algs.len(),
+            SubpacketData::PreferredHashAlgorithms(algs) => algs.write_len(),
+            SubpacketData::PreferredCompressionAlgorithms(algs) => algs.write_len(),
             SubpacketData::KeyServerPreferences(prefs) => prefs.len(),
             SubpacketData::KeyFlags(flags) => flags.write_len(),
             SubpacketData::Features(features) => features.write_len(),
