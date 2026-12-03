@@ -33,8 +33,10 @@
 //!     },
 //!     crypto::{ecc_curve::ECCCurve, hash::HashAlgorithm, sym::SymmetricKeyAlgorithm},
 //!     errors::Result,
+//!     packet::{
+//!         PreferredCompressionAlgorithms, PreferredHashAlgorithms, PreferredSymmetricAlgorithms,
+//!     },
 //!     types::Password,
-//!     packet::{PreferredHashAlgorithms, PreferredCompressionAlgorithms, PreferredSymmetricAlgorithms}
 //! };
 //! use rand::thread_rng;
 //! use smallvec::smallvec;
@@ -48,7 +50,9 @@
 //!     .can_certify(false)
 //!     .can_sign(true)
 //!     .primary_user_id("Me <me@example.com>".into())
-//!     .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([SymmetricKeyAlgorithm::AES128]))
+//!     .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([
+//!         SymmetricKeyAlgorithm::AES128,
+//!     ]))
 //!     .preferred_hash_algorithms(PreferredHashAlgorithms::from([HashAlgorithm::Sha256]))
 //!     .preferred_compression_algorithms(PreferredCompressionAlgorithms::default())
 //!     .subkeys(vec![
