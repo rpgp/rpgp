@@ -9,7 +9,6 @@ use pgp::{
 };
 use rand::{CryptoRng, RngCore, SeedableRng};
 use rand_chacha::ChaCha8Rng;
-use smallvec::smallvec;
 use testresult::TestResult;
 
 enum TestCase {
@@ -218,12 +217,15 @@ fn gen_key<R: RngCore + CryptoRng>(mut rng: R) -> TestResult<SignedSecretKey> {
         .can_sign(true)
         .primary_user_id("Me-X <me-ml-kem-x448-rfc9580@mail.com>".into())
         .passphrase(None)
-        .preferred_symmetric_algorithms(smallvec![SymmetricKeyAlgorithm::AES256,])
-        .preferred_hash_algorithms(smallvec![
-            HashAlgorithm::Sha256,
-            HashAlgorithm::Sha3_512,
-            HashAlgorithm::Sha512,
-        ])
+        .preferred_symmetric_algorithms([SymmetricKeyAlgorithm::AES256].into())
+        .preferred_hash_algorithms(
+            [
+                HashAlgorithm::Sha256,
+                HashAlgorithm::Sha3_512,
+                HashAlgorithm::Sha512,
+            ]
+            .into(),
+        )
         .subkey(
             SubkeyParamsBuilder::default()
                 .version(KeyVersion::V6)

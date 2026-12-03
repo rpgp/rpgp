@@ -456,7 +456,7 @@ fn test_parse_details() {
             .unwrap(),
             Subpacket::regular(SubpacketData::KeyFlags(key_flags.clone())).unwrap(),
             Subpacket::regular(SubpacketData::PreferredSymmetricAlgorithms(
-                PreferredSymmetricAlgorithms::from(p_sym_algs.clone()),
+                p_sym_algs.clone(),
             ))
             .unwrap(),
             Subpacket::regular(SubpacketData::PreferredHashAlgorithms(p_hash_algs.clone()))
@@ -539,7 +539,7 @@ fn test_parse_details() {
             .unwrap(),
             Subpacket::regular(SubpacketData::KeyFlags(key_flags.clone())).unwrap(),
             Subpacket::regular(SubpacketData::PreferredSymmetricAlgorithms(
-                PreferredSymmetricAlgorithms::from(p_sym_algs.clone()),
+                p_sym_algs.clone(),
             ))
             .unwrap(),
             Subpacket::regular(SubpacketData::PreferredHashAlgorithms(p_hash_algs.clone()))
@@ -633,10 +633,7 @@ fn test_parse_details() {
             ))
             .unwrap(),
             Subpacket::regular(SubpacketData::KeyFlags(key_flags)).unwrap(),
-            Subpacket::regular(SubpacketData::PreferredSymmetricAlgorithms(
-                PreferredSymmetricAlgorithms::from(p_sym_algs),
-            ))
-            .unwrap(),
+            Subpacket::regular(SubpacketData::PreferredSymmetricAlgorithms(p_sym_algs)).unwrap(),
             Subpacket::regular(SubpacketData::PreferredHashAlgorithms(p_hash_algs)).unwrap(),
             Subpacket::regular(SubpacketData::PreferredCompressionAlgorithms(p_com_algs)).unwrap(),
             Subpacket::regular(SubpacketData::Features(KnownFeatures::from(0x01).into())).unwrap(),
