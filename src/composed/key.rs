@@ -11,7 +11,7 @@
 //!     composed::{KeyDetails, KeyType, SecretKeyParamsBuilder},
 //!     crypto::{hash::HashAlgorithm, sym::SymmetricKeyAlgorithm},
 //!     errors::Result,
-//!     packet::{KeyFlags, UserAttribute, UserId},
+//!     packet::{KeyFlags, UserAttribute, UserId, PreferredSymmetricAlgorithms, PreferredHashAlgorithms, PreferredCompressionAlgorithms},
 //!     types::{CompressionAlgorithm, Password},
 //! };
 //! use rand::thread_rng;
@@ -23,9 +23,9 @@
 //!     .can_certify(false)
 //!     .can_sign(true)
 //!     .primary_user_id("Me <me@example.com>".into())
-//!     .preferred_symmetric_algorithms(smallvec![SymmetricKeyAlgorithm::AES256])
-//!     .preferred_hash_algorithms(smallvec![HashAlgorithm::Sha256])
-//!     .preferred_compression_algorithms(smallvec![CompressionAlgorithm::ZLIB]);
+//!     .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([SymmetricKeyAlgorithm::AES256]))
+//!     .preferred_hash_algorithms(PreferredHashAlgorithms::from([HashAlgorithm::Sha256]))
+//!     .preferred_compression_algorithms(PreferredCompressionAlgorithms::from([CompressionAlgorithm::ZLIB]));
 //! let secret_key_params = key_params
 //!     .build()
 //!     .expect("Must be able to create secret key params");
