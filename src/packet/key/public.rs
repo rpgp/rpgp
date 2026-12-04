@@ -557,7 +557,19 @@ pub(crate) fn encrypt<R: rand::CryptoRng + rand::Rng, K: KeyDetails>(
                 sym_alg,
             })
         }
-        PublicParams::Elgamal { .. } => unimplemented_err!("encryption with Elgamal"),
+        #[cfg(feature = "elgamal")]
+        PublicParams::Elgamal(params) => {
+            // RFC 9580 (section 5.1.4) only defines Elgamal for v3 PKESK.
+            ensure!(
+                matches!(typ, EskType::V3_4),
+                "Elgamal is only valid in a v3 PKESK"
+            );
+            crypto::elgamal::encrypt(rng, params, plain)
+        }
+        #[cfg(not(feature = "elgamal"))]
+        PublicParams::Elgamal { .. } => {
+            unimplemented_err!("encryption with Elgamal requires the `elgamal` feature")
+        }
         PublicParams::DSA { .. } => bail!("DSA is only used for signing"),
         #[cfg(feature = "pqc")]
         PublicParams::MlKem768X25519(params) => {
