@@ -336,15 +336,14 @@ fn v3_key_with_bad_subkey_is_rejected() {
 
 #[test]
 fn error_marks_only_public_subkeys() {
-    // The packet parser reports a public subkey that fails to parse as `InvalidPublicSubkey`,
-    // inside the same `InvalidPacketContent` as before.
+    // The packet parser reports a public subkey that fails to parse as `InvalidPublicSubkey`.
     let marked = |tag| {
         let p = packet(tag, &ec_key_body(ECDSA, OPAQUE));
         let res: Vec<Result<Packet, Error>> = PacketParser::new(&*p).collect();
         assert_eq!(res.len(), 1);
         match &res[0] {
-            Err(Error::InvalidPacketContent { source }) => {
-                matches!(**source, Error::InvalidPublicSubkey { .. })
+            Err(e) => {
+                matches!(*e, Error::InvalidPublicSubkey { .. })
             }
             other => panic!("unexpected result for {tag:?}: {other:?}"),
         }
@@ -353,13 +352,16 @@ fn error_marks_only_public_subkeys() {
     assert!(marked(Tag::PublicSubkey));
     assert!(!marked(Tag::PublicKey));
 
-    // A point that is not on the curve is an `EllipticCurve` error, which is not marked: those
-    // packets are already dropped earlier, by the existing handling of "soft" errors.
+    // A point that is not on the curve is an `InvalidPacketContent` -> `EllipticCurve` error,
+    // wrapped in Error::InvalidPublicSubkey.
     let p = p256_off_curve_subkey();
     let res: Vec<Result<Packet, Error>> = PacketParser::new(&*p).collect();
+
     assert!(matches!(
         &res[..],
-        [Err(Error::InvalidPacketContent { source })] if matches!(**source, Error::EllipticCurve { .. })
+        [Err(Error::InvalidPublicSubkey { source })]
+            if matches!( &**source, Error::InvalidPacketContent { source }
+                if matches!(&**source, Error::EllipticCurve { .. }))
     ));
 }
 
@@ -473,6 +475,8 @@ fn skip_bad_subkey_with_leftover_bytes() {
 
 #[test]
 fn dropped_subkey_with_foreign_signature() {
+    let _ = pretty_env_logger::try_init();
+
     let (_, parts) = parts();
     let expected =
         SignedPublicKey::from_bytes(&*[parts.head.clone(), parts.sub1.clone()].concat()).unwrap();
