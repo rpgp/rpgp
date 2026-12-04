@@ -727,7 +727,8 @@ mod tests {
 
     #[test]
     fn test_utf8_literal() {
-        let slogan = "一门赋予每个人构建可靠且高效软件能力的语言。";
+        // Slogan from https://rust-lang.org/zh-CN/
+        let slogan = "\u{4e00}\u{95e8}\u{8d4b}\u{4e88}\u{6bcf}\u{4e2a}\u{4eba}\u{6784}\u{5efa}\u{53ef}\u{9760}\u{4e14}\u{9ad8}\u{6548}\u{8f6f}\u{4ef6}\u{80fd}\u{529b}\u{7684}\u{8bed}\u{8a00}\u{3002}";
         let literal = LiteralData::from_str("", slogan).unwrap();
         assert!(std::str::from_utf8(&literal.data).unwrap() == slogan);
     }

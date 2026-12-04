@@ -53,7 +53,8 @@ fn get_test_key(name: &str) -> File {
 #[derive(Debug, Default, PartialEq, Eq, Clone)]
 struct DumpResult {
     valid_count: usize,
-    err_count: usize,
+    parse_err_count: usize,
+    verify_err_count: usize,
     unimpl_count: usize,
     total_count: usize,
 }
@@ -74,7 +75,7 @@ fn test_parse_dump(i: usize, expected: DumpResult) {
             Ok(ref key) => key,
             Err(err) => {
                 warn!("parsing failed: {i}:{j}: {err:?}");
-                actual.err_count += 1;
+                actual.parse_err_count += 1;
                 continue;
             }
         };
@@ -94,7 +95,7 @@ fn test_parse_dump(i: usize, expected: DumpResult) {
                         hex::encode(key.legacy_key_id()),
                         err
                     );
-                    actual.err_count += 1;
+                    actual.verify_err_count += 1;
                 }
             }
             continue;
@@ -117,7 +118,7 @@ fn test_parse_dump(i: usize, expected: DumpResult) {
                     j,
                     hex::encode(key.legacy_key_id())
                 );
-                actual.err_count += 1;
+                actual.parse_err_count += 1;
                 continue;
             }
 
@@ -134,7 +135,7 @@ fn test_parse_dump(i: usize, expected: DumpResult) {
 }
 
 macro_rules! parse_dumps {
-    ( $( ($name:ident, $num:expr, $count:expr, $unimpl:expr, $err:expr, $total:expr), )* ) => {
+    ( $( ($name:ident, $num:expr, $count:expr, $unimpl:expr, $parse_err:expr, $verify_err:expr, $total:expr), )* ) => {
         $(
             #[test]
             #[ignore]
@@ -142,7 +143,8 @@ macro_rules! parse_dumps {
                 test_parse_dump($num, DumpResult {
                     valid_count: $count,
                     unimpl_count: $unimpl,
-                    err_count: $err,
+                    parse_err_count: $parse_err,
+                    verify_err_count: $verify_err,
                     total_count: $total,
                 });
             }
@@ -154,98 +156,108 @@ parse_dumps!(
     (
         test_parse_dumps_0,
         0,
-        17_711,
+        17_607,
         // Hash::Other(4)
         0,
-        3282,
+        25,
+        3361,
         20_993
     ),
     (
         test_parse_dumps_1,
         1,
-        17_561,
+        17_455,
         // - Hash::Other(4)
         // - Elgamal verify
         6,
-        3429,
+        14,
+        3521,
         20_996
     ),
     (
         test_parse_dumps_2,
         2,
-        17_586,
+        17_482,
         // - Hash::Other(4)
         // - Hash::Other(5)
         // - Elgamal verify
         3,
-        3402,
+        23,
+        3483,
         20_991
     ),
     (
         test_parse_dumps_3,
         3,
-        17_662,
+        17_560,
         // - Hash::Other(4)
         // - Elgamal verify
         5,
-        3331,
+        13,
+        3420,
         20_998
     ),
     (
         test_parse_dumps_4,
         4,
-        17_604,
+        17_498,
         // - Elgamal verify - gets hidden?
         2,
-        3386,
+        8,
+        3484,
         20_992
     ),
     (
         test_parse_dumps_5,
         5,
-        17_631,
+        17_531,
         // - Hash::Other(4)
         // - Elgamal verify
         7,
-        3364,
+        22,
+        3442,
         21_002
     ),
     (
         test_parse_dumps_6,
         6,
-        17_696,
+        17_588,
         // - Elgamal verify
         1,
-        3300,
+        16,
+        3392,
         20_997
     ),
     (
         test_parse_dumps_7,
         7,
-        17_716,
+        17_609,
         // - Elgamal verify
         3,
-        3287,
+        17,
+        3377,
         21_006
     ),
     (
         test_parse_dumps_8,
         8,
-        17_718,
+        17_617,
         // - Hash::Other(5)
         // - Elgamal verify
         5,
-        3278,
+        12,
+        3367,
         21_001
     ),
     (
         test_parse_dumps_9,
         9,
-        17_566,
+        17_467,
         // - Hash::Other(5)
         // - Elgamal verify
         2,
-        3441,
+        21,
+        3519,
         21_009
     ),
 );
@@ -963,7 +975,7 @@ openpgp_key!(
 openpgp_key!(
     key_openpgp_samplekeys_ecc_sample_2_sec,
     "samplekeys/ecc-sample-2-sec.asc",
-    true,
+    false, // no self-signatures
     false, // unsigned subkey & userid
     "ecc"
 );
@@ -1108,7 +1120,7 @@ fn private_ecc1_verify() {
 fn private_ecc2_verify() {
     let f = read_file("./tests/openpgp/samplekeys/ecc-sample-2-sec.asc");
     let (sk, _headers) = SignedSecretKey::from_armor_single(f).expect("failed to parse key");
-    sk.verify_bindings().expect("invalid key");
+    sk.verify_bindings().expect_err("no self-signatures");
     assert_eq!(sk.secret_subkeys.len(), 0);
     assert_eq!(
         hex::encode(sk.legacy_key_id()).to_uppercase(),
@@ -1905,6 +1917,44 @@ fn test_non_canonical_mpi_in_backsig() -> TestResult {
         assert_eq!(serialized, original);
         assert_eq!(SignedPublicKey::from_bytes(&*serialized)?, key);
     }
+
+    Ok(())
+}
+
+#[test]
+fn test_unlock_legacycfb_aes256() -> TestResult {
+    let (key, _) = SignedSecretKey::from_armor_file("tests/s2k/legacy_cfb_aes256.asc")?;
+
+    let res = key
+        .primary_key
+        .unlock(&Password::from("wrong"), |_, _| Ok(()));
+
+    assert!(res.is_err());
+
+    let res = key
+        .primary_key
+        .unlock(&Password::from("password"), |_, _| Ok(()))?;
+
+    assert!(res.is_ok());
+
+    Ok(())
+}
+
+#[test]
+fn test_unlock_malleablecfb() -> TestResult {
+    let (key, _) = SignedSecretKey::from_armor_file("tests/s2k/malleable_cfb.asc")?;
+
+    let res = key
+        .primary_key
+        .unlock(&Password::from("wrong"), |_, _| Ok(()));
+
+    assert!(res.is_err());
+
+    let res = key
+        .primary_key
+        .unlock(&Password::from("password"), |_, _| Ok(()))?;
+
+    assert!(res.is_ok());
 
     Ok(())
 }
