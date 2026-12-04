@@ -36,6 +36,7 @@ mod preferred_encryption_modes;
 mod preferred_hash_algorithms;
 mod preferred_symmetric_algorithms;
 mod revocation_reason;
+mod signature_target;
 
 pub use features::{Features, KnownFeatures};
 pub use intended_recipient_fingerprint::IntendedRecipientFingerprint;
@@ -48,6 +49,7 @@ pub use preferred_encryption_modes::PreferredEncryptionModes;
 pub use preferred_hash_algorithms::PreferredHashAlgorithms;
 pub use preferred_symmetric_algorithms::PreferredSymmetricAlgorithms;
 pub use revocation_reason::{RevocationCode, RevocationReason};
+pub use signature_target::SignatureTarget;
 
 /// Signature Packet
 ///
