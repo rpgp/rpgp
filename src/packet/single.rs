@@ -105,11 +105,12 @@ impl Packet {
             Ok(res) => {
                 if drained_bytes > 0 {
                     warn!("failed to consume data: {drained_bytes} bytes too many");
-                    return Err(Error::PacketTooLarge {
+                    Err(Error::PacketTooLarge {
                         size: drained_bytes,
-                    });
+                    })
+                } else {
+                    Ok(res)
                 }
-                Ok(res)
             }
             Err(Error::PacketParsing { source }) if source.is_incomplete() => {
                 Err(Error::PacketIncomplete { source })
