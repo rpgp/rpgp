@@ -4,11 +4,12 @@ use log::{debug, warn};
 use smallvec::SmallVec;
 
 use super::{
-    KeyFlags, PreferredAeadAlgorithms, PreferredCompressionAlgorithms, PreferredHashAlgorithms,
-    PreferredSymmetricAlgorithms, RevocationReason, Signature, SignatureType, SignatureVersion,
+    KeyFlags, PreferredAeadAlgorithms, PreferredCompressionAlgorithms, PreferredEncryptionModes,
+    PreferredHashAlgorithms, PreferredSymmetricAlgorithms, RevocationReason, Signature,
+    SignatureType, SignatureVersion,
 };
 use crate::{
-    crypto::{aead::AeadAlgorithm, hash::HashAlgorithm, public_key::PublicKeyAlgorithm},
+    crypto::{hash::HashAlgorithm, public_key::PublicKeyAlgorithm},
     errors::{Result, bail, ensure, ensure_eq, format_err, unsupported_err},
     packet::{Notation, PacketHeader, Subpacket, SubpacketData, SubpacketLength, SubpacketType},
     parsing_reader::BufReadParsing,
@@ -688,14 +689,10 @@ fn issuer_fingerprint<B: BufRead>(mut i: B) -> Result<SubpacketData> {
 }
 
 /// Parse a preferred encryption modes subpacket (non-RFC subpacket for GnuPG "OCB" mode)
-fn preferred_encryption_modes<B: BufRead>(mut i: B) -> Result<SubpacketData> {
-    let mut list = SmallVec::<[AeadAlgorithm; 2]>::new();
-    while i.has_remaining()? {
-        let alg = i.read_u8().map(AeadAlgorithm::from)?;
-        list.push(alg);
-    }
+fn preferred_encryption_modes<B: BufRead>(i: B) -> Result<SubpacketData> {
+    let modes = PreferredEncryptionModes::try_from_reader(i)?;
 
-    Ok(SubpacketData::PreferredEncryptionModes(list))
+    Ok(SubpacketData::PreferredEncryptionModes(modes))
 }
 
 /// Parse an Intended Recipient Fingerprint subpacket

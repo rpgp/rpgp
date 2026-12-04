@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 54ac8a927cefc9e162ca90b24f5dba123084b5ed9f1354213c65530df7777b7c # shrinks to subpacket = Subpacket { is_critical: false, data: PreferredKeyServer("🌀"), len: One(2) }
+cc 8531c19af0729e213fc124c91bd2eea601b4ff22f1c297e279a25b26daa12668 # shrinks to subpacket = Subpacket { is_critical: false, data: PreferredEncryptionModes(PreferredEncryptionModes { modes: [None] }), len: One(3) }
