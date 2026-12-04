@@ -2,9 +2,49 @@ use std::io::BufReader;
 
 use pgp::{
     composed::{Deserializable, Message, SignedSecretKey},
-    packet::{NewPacketHeader, PacketHeader, Signature},
-    types::{EncryptionKey, KeyDetails, PacketLength, Password},
+    crypto::{checksum, hash::HashAlgorithm, public_key::PublicKeyAlgorithm},
+    packet::{
+        LiteralData, NewPacketHeader, OnePassSignature, PacketHeader, PacketTrait, PubKeyInner,
+        PublicKey, Signature, SignatureType,
+    },
+    ser::Serialize,
+    types::{
+        EncryptionKey, KeyDetails, KeyId, KeyVersion, Mpi, PacketLength, Password, PublicParams,
+        S2kParams, Tag, Timestamp,
+    },
 };
+use rsa::{BigUint, RsaPublicKey};
+
+/// Returns an unencrypted v4 RSA secret key packet whose primes `p` and `q` are both 7.
+fn rsa_secret_key_with_equal_primes() -> Vec<u8> {
+    let public = RsaPublicKey::new(BigUint::from(49u8), BigUint::from(5u8)).unwrap();
+    let inner = PubKeyInner::new(
+        KeyVersion::V4,
+        PublicKeyAlgorithm::RSA,
+        Timestamp::from_secs(0),
+        None,
+        PublicParams::RSA(public.into()),
+    )
+    .unwrap();
+
+    // d, p, q and u
+    let mut secret = Vec::new();
+    for value in [5u8, 7, 7, 1] {
+        Mpi::from_slice(&[value]).to_writer(&mut secret).unwrap();
+    }
+
+    let mut body = PublicKey::from_inner(inner).unwrap().to_bytes().unwrap();
+    body.push(u8::from(&S2kParams::Unprotected));
+    body.extend_from_slice(&secret);
+    body.extend_from_slice(&checksum::calculate_simple(&secret).to_be_bytes());
+
+    let mut packet = Vec::new();
+    PacketHeader::new_fixed(Tag::SecretKey, body.len().try_into().unwrap())
+        .to_writer(&mut packet)
+        .unwrap();
+    packet.extend_from_slice(&body);
+    packet
+}
 
 /// Test case from https://github.com/rpgp/rpgp/issues/146
 #[test]
@@ -482,4 +522,30 @@ fn signed_public_key_subkey_write_len_expect() {
             assert!(e.to_string().contains("Inconsistent subpacket length"));
         }
     }
+}
+
+#[test]
+fn rsa_secret_key_with_equal_primes_is_rejected() {
+    assert!(SignedSecretKey::from_bytes(&rsa_secret_key_with_equal_primes()[..]).is_err());
+}
+
+#[test]
+fn rsa_secret_key_in_place_of_signature_is_rejected() {
+    let mut bytes = Vec::new();
+    OnePassSignature::v3(
+        SignatureType::Binary,
+        HashAlgorithm::Sha256,
+        PublicKeyAlgorithm::EdDSALegacy,
+        KeyId::from([0x11; 8]),
+    )
+    .to_writer_with_header(&mut bytes)
+    .unwrap();
+    LiteralData::from_bytes("", b"hello".to_vec().into())
+        .unwrap()
+        .to_writer_with_header(&mut bytes)
+        .unwrap();
+    bytes.extend_from_slice(&rsa_secret_key_with_equal_primes());
+
+    let mut msg = Message::from_bytes(&bytes[..]).unwrap();
+    assert!(msg.as_data_vec().is_err());
 }
