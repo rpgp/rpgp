@@ -91,6 +91,33 @@ impl SecretParams {
     }
 }
 
+/// Parse the S2K specifier of an encrypted secret key.
+///
+/// In a version 6 packet a 1-octet count of the size of the S2K specifier precedes it (only
+/// present if the S2K usage octet was 253 or 254), and the specifier is read from exactly that
+/// many octets. This bounds the private and unknown S2K types (such as GnuPG's type 101 stub),
+/// whose own encoding has no length, so that the IV or nonce and the encrypted key material
+/// after them are not taken as part of the specifier.
+fn parse_s2k<B: BufRead>(key_ver: KeyVersion, mut i: B) -> Result<StringToKey> {
+    if key_ver != KeyVersion::V6 {
+        return StringToKey::try_from_reader(&mut i);
+    }
+
+    let len = i.read_u8()?;
+    let field = i.take_bytes(len.into())?;
+    let mut field = &field[..];
+    let s2k = StringToKey::try_from_reader(&mut field)?;
+    if !field.is_empty() {
+        bail!(
+            "String2Key length {} doesn't match for s2k type {:?}",
+            len,
+            s2k
+        );
+    }
+
+    Ok(s2k)
+}
+
 /// Parse possibly encrypted private fields of a key.
 fn parse_secret_fields<B: BufRead>(
     key_ver: KeyVersion,
@@ -130,26 +157,7 @@ fn parse_secret_fields<B: BufRead>(
             let sym_alg = i.read_u8().map(SymmetricKeyAlgorithm::from)?;
             let aead_mode = i.read_u8().map(AeadAlgorithm::from)?;
 
-            let len = if key_ver == KeyVersion::V6 {
-                // Only for a version 6 packet, and if the S2K usage octet was 253 or 254,
-                // a 1-octet count of the size of the one field following this octet.
-                i.read_u8().map(Some)?
-            } else {
-                None
-            };
-
-            let s2k = StringToKey::try_from_reader(&mut i)?;
-
-            // if we got a length field (in v6), check that it contained a consistent value
-            if let Some(len) = len
-                && s2k.len()? != len
-            {
-                bail!(
-                    "String2Key length {} doesn't match for s2k type {:?}",
-                    len,
-                    s2k
-                );
-            }
+            let s2k = parse_s2k(key_ver, &mut i)?;
 
             let Some(nonce_size) = aead_mode.nonce_size() else {
                 bail!("Unsupported AEAD mode {:?}", aead_mode);
@@ -168,26 +176,7 @@ fn parse_secret_fields<B: BufRead>(
         S2kUsage::Cfb => {
             let sym_alg = i.read_u8().map(SymmetricKeyAlgorithm::from)?;
 
-            let len = if key_ver == KeyVersion::V6 {
-                // Only for a version 6 packet, and if the S2K usage octet was 253 or 254,
-                // a 1-octet count of the size of the one field following this octet.
-                i.read_u8().map(Some)?
-            } else {
-                None
-            };
-
-            let s2k = StringToKey::try_from_reader(&mut i)?;
-
-            // if we got a length field (in v6), check that it contained a consistent value
-            if let Some(len) = len
-                && s2k.len()? != len
-            {
-                bail!(
-                    "String2Key length {} doesn't match for s2k type {:?}",
-                    len,
-                    s2k
-                );
-            }
+            let s2k = parse_s2k(key_ver, &mut i)?;
 
             let iv = i.take_bytes(sym_alg.block_size())?.freeze();
             S2kParams::Cfb { sym_alg, s2k, iv }
@@ -210,5 +199,115 @@ fn parse_secret_fields<B: BufRead>(
             let params = EncryptedSecretParams::new(i.rest()?.freeze(), enc_params);
             Ok(SecretParams::Encrypted(params))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ed25519_public() -> PublicParams {
+        let key = ed25519_dalek::SigningKey::from_bytes(&[7; 32]).verifying_key();
+        PublicParams::Ed25519(Ed25519PublicParams { key })
+    }
+
+    fn parse_v6(secret_part: &[u8]) -> Result<SecretParams> {
+        SecretParams::from_slice(
+            secret_part,
+            KeyVersion::V6,
+            PublicKeyAlgorithm::Ed25519,
+            &ed25519_public(),
+        )
+    }
+
+    fn write_v6(params: &SecretParams) -> Vec<u8> {
+        let mut out = Vec::new();
+        params.to_writer(&mut out, KeyVersion::V6).unwrap();
+        assert_eq!(out.len(), params.write_len(KeyVersion::V6));
+        out
+    }
+
+    fn encrypted(params: &SecretParams) -> &EncryptedSecretParams {
+        match params {
+            SecretParams::Encrypted(enc) => enc,
+            SecretParams::Plain(_) => panic!("expected encrypted secret params"),
+        }
+    }
+
+    #[test]
+    fn v6_gnu_dummy_stub_roundtrip() {
+        // S2K usage 254, 8 octets of parameters: cipher 0, S2K length 6, the GnuPG
+        // S2K 101 (hash octet 0, "GNU", mode 1: no secret); no IV, no key material.
+        let stub = [0xFE, 8, 0, 6, 101, 0, b'G', b'N', b'U', 1];
+        let params = parse_v6(&stub).unwrap();
+
+        let enc = encrypted(&params);
+        assert_eq!(
+            enc.string_to_key_params(),
+            &S2kParams::Cfb {
+                sym_alg: SymmetricKeyAlgorithm::Plaintext,
+                s2k: StringToKey::Private {
+                    typ: 101,
+                    unknown: (&[0, b'G', b'N', b'U', 1][..]).into(),
+                },
+                iv: Default::default(),
+            }
+        );
+        assert!(enc.data().is_empty());
+
+        assert_eq!(write_v6(&params), stub);
+    }
+
+    #[test]
+    fn v6_private_s2k_is_bounded_by_its_length() {
+        // S2K usage 254 with AES-128: the IV and the encrypted key material after the
+        // private S2K are not part of it.
+        let mut secret = vec![0xFE, 24, 7, 6, 101, 0, b'G', b'N', b'U', 2];
+        secret.extend(1..=16u8); // IV
+        secret.extend([0xAA, 0xBB, 0xCC]); // encrypted key material
+        let params = parse_v6(&secret).unwrap();
+
+        let enc = encrypted(&params);
+        let S2kParams::Cfb { s2k, iv, .. } = enc.string_to_key_params() else {
+            panic!("expected CFB");
+        };
+        assert_eq!(
+            s2k,
+            &StringToKey::Private {
+                typ: 101,
+                unknown: (&[0, b'G', b'N', b'U', 2][..]).into(),
+            }
+        );
+        assert_eq!(&iv[..], &(1..=16u8).collect::<Vec<_>>()[..]);
+        assert_eq!(enc.data(), &[0xAA, 0xBB, 0xCC]);
+
+        assert_eq!(write_v6(&params), secret);
+    }
+
+    #[test]
+    fn v6_aead_private_s2k_is_bounded_by_its_length() {
+        // S2K usage 253 with AES-128 and OCB (15 octet nonce).
+        let mut secret = vec![0xFD, 24, 7, 2, 6, 101, 0, b'G', b'N', b'U', 1];
+        secret.extend(1..=15u8); // nonce
+        secret.extend([0x11; 16]); // encrypted key material and tag
+        let params = parse_v6(&secret).unwrap();
+
+        let enc = encrypted(&params);
+        let S2kParams::Aead { s2k, nonce, .. } = enc.string_to_key_params() else {
+            panic!("expected AEAD");
+        };
+        assert!(matches!(s2k, StringToKey::Private { typ: 101, .. }));
+        assert_eq!(nonce.len(), 15);
+        assert_eq!(enc.data(), &[0x11; 16]);
+
+        assert_eq!(write_v6(&params), secret);
+    }
+
+    #[test]
+    fn v6_s2k_length_must_match_the_specifier() {
+        // A simple S2K (2 octets) announced as 3 octets.
+        let mut secret = vec![0xFE, 21, 7, 3, 0, 8, 0];
+        secret.extend([0; 16]); // IV
+        assert!(parse_v6(&secret).is_err());
     }
 }

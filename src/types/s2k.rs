@@ -444,14 +444,16 @@ impl StringToKey {
         Ok(key.into())
     }
 
+    /// The serialized length of this S2K specifier, as the one-octet length field of a v6 secret
+    /// key packet or a v6 SKESK carries it.
+    ///
+    /// Private, reserved and unknown specifiers are opaque here, but their length is known all
+    /// the same: the type octet and the bytes kept for it.
     #[allow(clippy::len_without_is_empty)]
     pub(crate) fn len(&self) -> Result<u8> {
-        let len = match self {
-            Self::Simple { .. } => 2,
-            Self::Salted { .. } => 10,
-            Self::IteratedAndSalted { .. } => 11,
-            Self::Argon2 { .. } => 20,
-            _ => bail!("not implemented for StringToKey: {:?}", self),
+        let len = self.write_len();
+        let Ok(len) = u8::try_from(len) else {
+            bail!("S2K specifier too long: {} octets", len);
         };
 
         Ok(len)
