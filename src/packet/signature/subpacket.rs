@@ -10,13 +10,13 @@ use crate::{
     crypto::{hash::HashAlgorithm, public_key::PublicKeyAlgorithm},
     errors::Result,
     packet::{
-        Features, IssuerFingerprint, KeyFlags, Notation, PreferredAeadAlgorithms,
-        PreferredCompressionAlgorithms, PreferredEncryptionModes, PreferredHashAlgorithms,
-        PreferredSymmetricAlgorithms, RevocationReason, Signature,
+        Features, IntendedRecipientFingerprint, IssuerFingerprint, KeyFlags, Notation,
+        PreferredAeadAlgorithms, PreferredCompressionAlgorithms, PreferredEncryptionModes,
+        PreferredHashAlgorithms, PreferredSymmetricAlgorithms, RevocationReason, Signature,
     },
     parsing_reader::BufReadParsing,
     ser::Serialize,
-    types::{ExpirationDuration, Fingerprint, KeyId, RevocationKey, Timestamp},
+    types::{ExpirationDuration, KeyId, RevocationKey, Timestamp},
 };
 
 #[derive(Debug, PartialEq, Eq, Copy, Clone)]
@@ -343,17 +343,7 @@ pub enum SubpacketData {
     ExportableCertification(bool),
     IssuerFingerprint(IssuerFingerprint),
     PreferredEncryptionModes(PreferredEncryptionModes),
-    IntendedRecipientFingerprint(
-        #[cfg_attr(
-            test,
-            proptest(strategy = "prop_oneof![
-any::<[u8; 20]>().prop_map(Fingerprint::V4),
-any::<[u8; 32]>().prop_map(Fingerprint::V5),
-any::<[u8; 32]>().prop_map(Fingerprint::V6),
-]")
-        )]
-        Fingerprint,
-    ),
+    IntendedRecipientFingerprint(IntendedRecipientFingerprint),
     PreferredAeadAlgorithms(PreferredAeadAlgorithms),
     #[cfg_attr(test, proptest(skip))]
     Experimental(u8, #[debug("{}", hex::encode(_1))] Bytes),
