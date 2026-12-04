@@ -7,12 +7,12 @@ use proptest::prelude::*;
 use smallvec::SmallVec;
 
 use crate::{
-    crypto::{hash::HashAlgorithm, public_key::PublicKeyAlgorithm},
     errors::Result,
     packet::{
         Features, IntendedRecipientFingerprint, IssuerFingerprint, KeyFlags, Notation,
         PreferredAeadAlgorithms, PreferredCompressionAlgorithms, PreferredEncryptionModes,
         PreferredHashAlgorithms, PreferredSymmetricAlgorithms, RevocationReason, Signature,
+        SignatureTarget,
     },
     parsing_reader::BufReadParsing,
     ser::Serialize,
@@ -349,18 +349,7 @@ pub enum SubpacketData {
     Experimental(u8, #[debug("{}", hex::encode(_1))] Bytes),
     #[cfg_attr(test, proptest(skip))]
     Other(u8, #[debug("{}", hex::encode(_1))] Bytes),
-    SignatureTarget(
-        PublicKeyAlgorithm,
-        HashAlgorithm,
-        #[debug("{}", hex::encode(_2))]
-        #[cfg_attr(
-            test,
-            proptest(
-                strategy = "prop::collection::vec(any::<u8>(), 0..=128).prop_map(Bytes::from)"
-            )
-        )]
-        Bytes,
-    ),
+    SignatureTarget(SignatureTarget),
 }
 
 #[cfg(test)]

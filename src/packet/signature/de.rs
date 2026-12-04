@@ -6,7 +6,7 @@ use smallvec::SmallVec;
 use super::{
     KeyFlags, PreferredAeadAlgorithms, PreferredCompressionAlgorithms, PreferredEncryptionModes,
     PreferredHashAlgorithms, PreferredSymmetricAlgorithms, RevocationReason, Signature,
-    SignatureType, SignatureVersion,
+    SignatureTarget, SignatureType, SignatureVersion,
 };
 use crate::{
     crypto::{hash::HashAlgorithm, public_key::PublicKeyAlgorithm},
@@ -623,12 +623,10 @@ fn features<B: BufRead>(mut i: B) -> Result<SubpacketData> {
 
 /// Parse a Signature Target subpacket
 /// Ref: https://www.rfc-editor.org/rfc/rfc9580.html#name-signature-target
-fn sig_target<B: BufRead>(mut i: B) -> Result<SubpacketData> {
-    let pub_alg = i.read_u8().map(PublicKeyAlgorithm::from)?;
-    let hash_alg = i.read_u8().map(HashAlgorithm::from)?;
-    let hash = i.rest()?.freeze();
+fn sig_target<B: BufRead>(i: B) -> Result<SubpacketData> {
+    let target = SignatureTarget::try_from_reader(i)?;
 
-    Ok(SubpacketData::SignatureTarget(pub_alg, hash_alg, hash))
+    Ok(SubpacketData::SignatureTarget(target))
 }
 
 /// Parse an Embedded Signature subpacket

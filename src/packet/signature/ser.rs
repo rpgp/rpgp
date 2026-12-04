@@ -130,7 +130,7 @@ impl Subpacket {
             SubpacketData::PreferredAeadAlgorithms(_) => SubpacketType::PreferredAead,
             SubpacketData::Experimental(n, _) => SubpacketType::Experimental(*n),
             SubpacketData::Other(n, _) => SubpacketType::Other(*n),
-            SubpacketData::SignatureTarget(_, _, _) => SubpacketType::SignatureTarget,
+            SubpacketData::SignatureTarget(_) => SubpacketType::SignatureTarget,
         }
     }
 }
@@ -244,10 +244,8 @@ impl Serialize for SubpacketData {
             SubpacketData::Other(_, body) => {
                 writer.write_all(body)?;
             }
-            SubpacketData::SignatureTarget(pub_alg, hash_alg, hash) => {
-                writer.write_u8((*pub_alg).into())?;
-                writer.write_u8((*hash_alg).into())?;
-                writer.write_all(hash)?;
+            SubpacketData::SignatureTarget(target) => {
+                target.to_writer(writer)?;
             }
         }
 
@@ -290,7 +288,7 @@ impl Serialize for SubpacketData {
             SubpacketData::PreferredAeadAlgorithms(algs) => algs.write_len(),
             SubpacketData::Experimental(_, body) => body.len(),
             SubpacketData::Other(_, body) => body.len(),
-            SubpacketData::SignatureTarget(_, _, hash) => 2 + hash.len(),
+            SubpacketData::SignatureTarget(target) => target.write_len(),
         }
     }
 }
