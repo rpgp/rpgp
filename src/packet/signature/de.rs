@@ -709,7 +709,7 @@ fn intended_recipient_fingerprint<B: BufRead>(mut i: B) -> Result<SubpacketData>
         let fingerprint = i.take_bytes(fingerprint_len)?.freeze();
         let fp = Fingerprint::new(version, &fingerprint)?;
 
-        return Ok(SubpacketData::IntendedRecipientFingerprint(fp));
+        return Ok(SubpacketData::IntendedRecipientFingerprint(fp.into()));
     }
     unsupported_err!("invalid key version {version:?}");
 }

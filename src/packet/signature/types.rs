@@ -26,6 +26,7 @@ use crate::{
 };
 
 mod features;
+mod intended_recipient_fingerprint;
 mod issuer_fingerprint;
 mod key_flags;
 mod notation;
@@ -37,6 +38,7 @@ mod preferred_symmetric_algorithms;
 mod revocation_reason;
 
 pub use features::{Features, KnownFeatures};
+pub use intended_recipient_fingerprint::IntendedRecipientFingerprint;
 pub use issuer_fingerprint::IssuerFingerprint;
 pub use key_flags::KeyFlags;
 pub use notation::Notation;
