@@ -1,6 +1,7 @@
 use std::io::{self, BufRead, Read};
 
 use bytes::{Buf, BytesMut};
+use digest::DynDigest;
 use log::debug;
 
 use super::PacketBodyReader;
@@ -8,7 +9,8 @@ use crate::{
     composed::{Message, MessageReader, RingResult, TheRing},
     errors::{Error, Result, bail, ensure_eq},
     packet::{
-        OpsVersionSpecific, Packet, PacketTrait, Signature, SignatureType, SignatureVersionSpecific,
+        OpsVersionSpecific, Packet, PacketTrait, Signature, SignatureConfig, SignatureType,
+        SignatureVersionSpecific,
     },
     util::{NormalizingHasher, fill_buffer_bytes},
 };
@@ -366,66 +368,39 @@ impl<'a> SignatureManyReader<'a> {
                         let mut signatures = Vec::with_capacity(packets.len());
 
                         for (hasher, packet) in hashers.into_iter().zip(packets) {
-                            if let Some(mut hasher) = hasher {
-                                match packet {
-                                    SignaturePacket::Ops { signature: ops } => {
-                                        let Some(signature) = one_pass_signatures.pop() else {
-                                            return Err(io::Error::new(
-                                                io::ErrorKind::UnexpectedEof,
-                                                "missing signature packet",
-                                            ));
-                                        };
-                                        if !ops.matches(&signature) {
-                                            debug!(
-                                                "Ops and Signature don't match, rejecting this signature"
-                                            );
-
-                                            // If Ops and Signature don't match, we consider the signature invalid.
-                                            // Return an empty hash to model this.
-                                            hashes.push(None);
-                                        } else if let Some(config) = signature.config() {
-                                            debug!("calculating final hash");
-
-                                            let len = config
-                                                .hash_signature_data(&mut hasher)
-                                                .map_err(|e| {
-                                                    io::Error::new(io::ErrorKind::InvalidData, e)
-                                                })?;
-                                            hasher.update(&config.trailer(len).map_err(|e| {
-                                                io::Error::new(io::ErrorKind::InvalidData, e)
-                                            })?);
-                                            hashes.push(Some(hasher.finalize()));
-                                        } else {
-                                            hashes.push(None);
-                                        }
-
-                                        signatures
-                                            .push(FullSignaturePacket::Ops { ops, signature });
-                                    }
-                                    SignaturePacket::Signature { signature } => {
-                                        // regular signature
-                                        let config = signature.config().ok_or_else(|| {
-                                            io::Error::new(
-                                                io::ErrorKind::InvalidData,
-                                                "inconsistent signature state",
-                                            )
-                                        })?;
-                                        // calculate final hash
-                                        let len = config.hash_signature_data(&mut hasher).map_err(
-                                            |e| io::Error::new(io::ErrorKind::InvalidData, e),
-                                        )?;
-                                        hasher.update(&config.trailer(len).map_err(|e| {
-                                            io::Error::new(io::ErrorKind::InvalidData, e)
-                                        })?);
-
-                                        hashes.push(Some(hasher.finalize()));
-                                        signatures
-                                            .push(FullSignaturePacket::Signature { signature });
-                                    }
+                            let (ops, signature) = match packet {
+                                SignaturePacket::Ops { signature: ops } => {
+                                    let Some(signature) = one_pass_signatures.pop() else {
+                                        return Err(io::Error::new(
+                                            io::ErrorKind::UnexpectedEof,
+                                            "missing signature packet",
+                                        ));
+                                    };
+                                    (Some(ops), signature)
                                 }
-                            } else {
-                                hashes.push(None);
+                                SignaturePacket::Signature { signature } => (None, signature),
+                            };
+
+                            // If Ops and Signature don't match, we consider the signature invalid.
+                            // Return an empty hash to model this.
+                            let is_matching =
+                                ops.as_ref().is_none_or(|ops| ops.matches(&signature));
+                            if !is_matching {
+                                debug!("Ops and Signature don't match, rejecting this signature");
                             }
+                            let hash = match (hasher, signature.config()) {
+                                (Some(hasher), Some(config)) if is_matching => {
+                                    Some(finalize_hash(hasher, config)?)
+                                }
+                                _ => None,
+                            };
+
+                            // Ensure verification pairs hashes and signatures align on their index.
+                            hashes.push(hash);
+                            signatures.push(match ops {
+                                Some(ops) => FullSignaturePacket::Ops { ops, signature },
+                                None => FullSignaturePacket::Signature { signature },
+                            });
                         }
 
                         // reconstruct message source
@@ -550,4 +525,20 @@ impl Read for SignatureManyReader<'_> {
             Self::Error => Err(io::Error::other("SignatureOnePassManyReader errored")),
         }
     }
+}
+
+fn finalize_hash(
+    mut hasher: Box<dyn DynDigest + Send>,
+    config: &SignatureConfig,
+) -> io::Result<Box<[u8]>> {
+    debug!("calculating final hash");
+    let len = config
+        .hash_signature_data(&mut hasher)
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+    hasher.update(
+        &config
+            .trailer(len)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?,
+    );
+    Ok(hasher.finalize())
 }
