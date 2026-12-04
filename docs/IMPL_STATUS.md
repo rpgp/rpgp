@@ -3,13 +3,6 @@
 For an overall comparison with other implementations
 see the "rpgpie" results in the [OpenPGP interoperability test suite](https://tests.sequoia-pgp.org/)
 
-
-**Symbols:**
-
-- 🚧 Work in Progress
-- 🚫 Not planned
-- ❓ Maybe implement
-
 ## Low Level API
 
 - [x] Packet Parser
@@ -30,7 +23,7 @@ see the "rpgpie" results in the [OpenPGP interoperability test suite](https://te
   - [x] Generation
 - [x] Encryption
   - [x] PKESK v3, SKESK v4, SEIPD v1
-  - [ ] 🚫 SKESK v5, OCBED (GnuPG proprietary)
+  - [ ] NOT PLANNED: SKESK v5, OCBED (GnuPG proprietary)
   - [x] PKESK v6, SKESK v6, SEIPD v2
 - [x] Decryption
   - [x] PKESK v3, SKESK v4, SEIPD v1
@@ -46,7 +39,7 @@ see the "rpgpie" results in the [OpenPGP interoperability test suite](https://te
   - [x] Import
 - [x] Public-Key Algorithms
   - [x] RSA
-  - [ ] 🚫 Elgamal (Encrypt only)
+  - [ ] NOT PLANNED: Elgamal (Encrypt only)
   - [x] DSA
   - [x] ECDH
   - [x] ECDSA

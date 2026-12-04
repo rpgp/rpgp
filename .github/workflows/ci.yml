@@ -253,6 +253,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v2
+      - run: scripts/ascii-check.sh
       - uses: codespell-project/actions-codespell@master
 
   cargo_deny:
