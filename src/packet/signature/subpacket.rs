@@ -7,12 +7,12 @@ use proptest::prelude::*;
 use smallvec::SmallVec;
 
 use crate::{
-    crypto::{aead::AeadAlgorithm, hash::HashAlgorithm, public_key::PublicKeyAlgorithm},
+    crypto::{hash::HashAlgorithm, public_key::PublicKeyAlgorithm},
     errors::Result,
     packet::{
         Features, IssuerFingerprint, KeyFlags, Notation, PreferredAeadAlgorithms,
-        PreferredCompressionAlgorithms, PreferredHashAlgorithms, PreferredSymmetricAlgorithms,
-        RevocationReason, Signature,
+        PreferredCompressionAlgorithms, PreferredEncryptionModes, PreferredHashAlgorithms,
+        PreferredSymmetricAlgorithms, RevocationReason, Signature,
     },
     parsing_reader::BufReadParsing,
     ser::Serialize,
@@ -342,15 +342,7 @@ pub enum SubpacketData {
     ),
     ExportableCertification(bool),
     IssuerFingerprint(IssuerFingerprint),
-    PreferredEncryptionModes(
-        #[cfg_attr(
-            test,
-            proptest(
-                strategy = "prop::collection::vec(any::<AeadAlgorithm>(), 0..=2).prop_map(SmallVec::from_vec)"
-            )
-        )]
-        SmallVec<[AeadAlgorithm; 2]>,
-    ),
+    PreferredEncryptionModes(PreferredEncryptionModes),
     IntendedRecipientFingerprint(
         #[cfg_attr(
             test,

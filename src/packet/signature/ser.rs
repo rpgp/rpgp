@@ -224,8 +224,8 @@ impl Serialize for SubpacketData {
                     bail!("IssuerFingerprint: needs versioned fingerprint")
                 }
             }
-            SubpacketData::PreferredEncryptionModes(algs) => {
-                writer.write_all(&algs.iter().map(|&alg| alg.into()).collect::<Vec<_>>())?;
+            SubpacketData::PreferredEncryptionModes(modes) => {
+                modes.to_writer(writer)?;
             }
             SubpacketData::IntendedRecipientFingerprint(fp) => {
                 if let Some(version) = fp.version() {
@@ -285,7 +285,7 @@ impl Serialize for SubpacketData {
             SubpacketData::RegularExpression(regexp) => regexp.len(),
             SubpacketData::ExportableCertification(_) => 1,
             SubpacketData::IssuerFingerprint(fp) => 1 + fp.len(),
-            SubpacketData::PreferredEncryptionModes(algs) => algs.len(),
+            SubpacketData::PreferredEncryptionModes(modes) => modes.write_len(),
             SubpacketData::IntendedRecipientFingerprint(fp) => 1 + fp.len(),
             SubpacketData::PreferredAeadAlgorithms(algs) => algs.write_len(),
             SubpacketData::Experimental(_, body) => body.len(),
