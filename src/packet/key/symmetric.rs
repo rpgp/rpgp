@@ -320,7 +320,7 @@ impl PersistentSymmetricKey {
                 sym_alg: public_params.sym_alg,
             };
 
-            let (key, iv) = aead_key::SecretKey::derive_key_iv(&secret.key, &salt, info);
+            let (key, iv) = aead_key::SecretKey::derive_key_iv(&secret.key, &salt, info)?;
 
             let mut buf = plain.into();
 
