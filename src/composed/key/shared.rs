@@ -1,17 +1,16 @@
 use aes_gcm::aead::rand_core::CryptoRng;
 use rand::Rng;
-use smallvec::SmallVec;
 
 use crate::{
     composed::SignedKeyDetails,
-    crypto::{aead::AeadAlgorithm, hash::HashAlgorithm, sym::SymmetricKeyAlgorithm},
     errors::Result,
     packet::{
-        Features, KeyFlags, PacketTrait, SignatureConfig, SignatureType, Subpacket, SubpacketData,
-        UserAttribute, UserId,
+        Features, KeyFlags, PacketTrait, PreferredAeadAlgorithms, PreferredCompressionAlgorithms,
+        PreferredHashAlgorithms, PreferredSymmetricAlgorithms, SignatureConfig, SignatureType,
+        Subpacket, SubpacketData, UserAttribute, UserId,
     },
     ser::Serialize,
-    types::{self, CompressionAlgorithm, KeyVersion, Password, SigningKey, Timestamp},
+    types::{self, KeyVersion, Password, SigningKey, Timestamp},
 };
 
 /// This specifies associated user id and attribute components, plus some metadata for producing
@@ -23,10 +22,10 @@ pub struct KeyDetails {
     user_attributes: Vec<UserAttribute>,
     keyflags: KeyFlags,
     features: Features,
-    preferred_symmetric_algorithms: SmallVec<[SymmetricKeyAlgorithm; 8]>,
-    preferred_hash_algorithms: SmallVec<[HashAlgorithm; 8]>,
-    preferred_compression_algorithms: SmallVec<[CompressionAlgorithm; 8]>,
-    preferred_aead_algorithms: SmallVec<[(SymmetricKeyAlgorithm, AeadAlgorithm); 4]>,
+    preferred_symmetric_algorithms: PreferredSymmetricAlgorithms,
+    preferred_hash_algorithms: PreferredHashAlgorithms,
+    preferred_compression_algorithms: PreferredCompressionAlgorithms,
+    preferred_aead_algorithms: PreferredAeadAlgorithms,
 }
 
 impl KeyDetails {
@@ -37,10 +36,10 @@ impl KeyDetails {
         user_attributes: Vec<UserAttribute>,
         keyflags: KeyFlags,
         features: Features,
-        preferred_symmetric_algorithms: SmallVec<[SymmetricKeyAlgorithm; 8]>,
-        preferred_hash_algorithms: SmallVec<[HashAlgorithm; 8]>,
-        preferred_compression_algorithms: SmallVec<[CompressionAlgorithm; 8]>,
-        preferred_aead_algorithms: SmallVec<[(SymmetricKeyAlgorithm, AeadAlgorithm); 4]>,
+        preferred_symmetric_algorithms: PreferredSymmetricAlgorithms,
+        preferred_hash_algorithms: PreferredHashAlgorithms,
+        preferred_compression_algorithms: PreferredCompressionAlgorithms,
+        preferred_aead_algorithms: PreferredAeadAlgorithms,
     ) -> Self {
         KeyDetails {
             primary_user_id,
@@ -70,7 +69,7 @@ impl KeyDetails {
         let subpackets_with_metadata = || -> Result<Vec<Subpacket>> {
             Ok(vec![
                 Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::now()))?,
-                Subpacket::regular(SubpacketData::IssuerFingerprint(key.fingerprint()))?,
+                Subpacket::regular(SubpacketData::IssuerFingerprint(key.fingerprint().into()))?,
                 Subpacket::regular(SubpacketData::KeyFlags(self.keyflags.clone()))?,
                 Subpacket::regular(SubpacketData::Features(self.features.clone()))?,
                 Subpacket::regular(SubpacketData::PreferredSymmetricAlgorithms(
@@ -91,7 +90,7 @@ impl KeyDetails {
         let basic_subpackets = || -> Result<Vec<Subpacket>> {
             Ok(vec![
                 Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::now()))?,
-                Subpacket::regular(SubpacketData::IssuerFingerprint(key.fingerprint()))?,
+                Subpacket::regular(SubpacketData::IssuerFingerprint(key.fingerprint().into()))?,
             ])
         };
 

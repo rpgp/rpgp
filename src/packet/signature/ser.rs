@@ -110,7 +110,7 @@ impl Subpacket {
             SubpacketData::KeyServerPreferences(_) => SubpacketType::KeyServerPreferences,
             SubpacketData::KeyFlags(_) => SubpacketType::KeyFlags,
             SubpacketData::Features(_) => SubpacketType::Features,
-            SubpacketData::RevocationReason(_, _) => SubpacketType::RevocationReason,
+            SubpacketData::RevocationReason(_) => SubpacketType::RevocationReason,
             SubpacketData::IsPrimary(_) => SubpacketType::PrimaryUserId,
             SubpacketData::Revocable(_) => SubpacketType::Revocable,
             SubpacketData::EmbeddedSignature(_) => SubpacketType::EmbeddedSignature,
@@ -130,7 +130,7 @@ impl Subpacket {
             SubpacketData::PreferredAeadAlgorithms(_) => SubpacketType::PreferredAead,
             SubpacketData::Experimental(n, _) => SubpacketType::Experimental(*n),
             SubpacketData::Other(n, _) => SubpacketType::Other(*n),
-            SubpacketData::SignatureTarget(_, _, _) => SubpacketType::SignatureTarget,
+            SubpacketData::SignatureTarget(_) => SubpacketType::SignatureTarget,
         }
     }
 }
@@ -152,13 +152,13 @@ impl Serialize for SubpacketData {
                 writer.write_all(id.as_ref())?;
             }
             SubpacketData::PreferredSymmetricAlgorithms(algs) => {
-                writer.write_all(&algs.iter().map(|&alg| u8::from(alg)).collect::<Vec<_>>())?;
+                algs.to_writer(writer)?;
             }
             SubpacketData::PreferredHashAlgorithms(algs) => {
-                writer.write_all(&algs.iter().map(|&alg| alg.into()).collect::<Vec<_>>())?;
+                algs.to_writer(writer)?;
             }
             SubpacketData::PreferredCompressionAlgorithms(algs) => {
-                writer.write_all(&algs.iter().map(|&alg| u8::from(alg)).collect::<Vec<_>>())?;
+                algs.to_writer(writer)?;
             }
             SubpacketData::KeyServerPreferences(prefs) => {
                 writer.write_all(prefs)?;
@@ -169,9 +169,8 @@ impl Serialize for SubpacketData {
             SubpacketData::Features(features) => {
                 features.to_writer(writer)?;
             }
-            SubpacketData::RevocationReason(code, reason) => {
-                writer.write_u8((*code).into())?;
-                writer.write_all(reason)?;
+            SubpacketData::RevocationReason(reason) => {
+                reason.to_writer(writer)?;
             }
             SubpacketData::IsPrimary(is_primary) => {
                 writer.write_u8((*is_primary).into())?;
@@ -225,8 +224,8 @@ impl Serialize for SubpacketData {
                     bail!("IssuerFingerprint: needs versioned fingerprint")
                 }
             }
-            SubpacketData::PreferredEncryptionModes(algs) => {
-                writer.write_all(&algs.iter().map(|&alg| alg.into()).collect::<Vec<_>>())?;
+            SubpacketData::PreferredEncryptionModes(modes) => {
+                modes.to_writer(writer)?;
             }
             SubpacketData::IntendedRecipientFingerprint(fp) => {
                 if let Some(version) = fp.version() {
@@ -237,12 +236,7 @@ impl Serialize for SubpacketData {
                 }
             }
             SubpacketData::PreferredAeadAlgorithms(algs) => {
-                writer.write_all(
-                    &algs
-                        .iter()
-                        .flat_map(|&(sym_alg, aead)| [sym_alg.into(), aead.into()])
-                        .collect::<Vec<_>>(),
-                )?;
+                algs.to_writer(writer)?;
             }
             SubpacketData::Experimental(_, body) => {
                 writer.write_all(body)?;
@@ -250,10 +244,8 @@ impl Serialize for SubpacketData {
             SubpacketData::Other(_, body) => {
                 writer.write_all(body)?;
             }
-            SubpacketData::SignatureTarget(pub_alg, hash_alg, hash) => {
-                writer.write_u8((*pub_alg).into())?;
-                writer.write_u8((*hash_alg).into())?;
-                writer.write_all(hash)?;
+            SubpacketData::SignatureTarget(target) => {
+                target.to_writer(writer)?;
             }
         }
 
@@ -266,17 +258,13 @@ impl Serialize for SubpacketData {
             SubpacketData::SignatureExpirationTime(d) => d.write_len(),
             SubpacketData::KeyExpirationTime(d) => d.write_len(),
             SubpacketData::IssuerKeyId(_) => 8,
-            SubpacketData::PreferredSymmetricAlgorithms(algs) => algs.len(),
-            SubpacketData::PreferredHashAlgorithms(algs) => algs.len(),
-            SubpacketData::PreferredCompressionAlgorithms(algs) => algs.len(),
+            SubpacketData::PreferredSymmetricAlgorithms(algs) => algs.write_len(),
+            SubpacketData::PreferredHashAlgorithms(algs) => algs.write_len(),
+            SubpacketData::PreferredCompressionAlgorithms(algs) => algs.write_len(),
             SubpacketData::KeyServerPreferences(prefs) => prefs.len(),
             SubpacketData::KeyFlags(flags) => flags.write_len(),
             SubpacketData::Features(features) => features.write_len(),
-
-            SubpacketData::RevocationReason(_, reason) => {
-                // 1 byte for revocation code + n for the reason
-                1 + reason.len()
-            }
+            SubpacketData::RevocationReason(reason) => reason.write_len(),
             SubpacketData::IsPrimary(_) => 1,
             SubpacketData::Revocable(_) => 1,
             SubpacketData::EmbeddedSignature(sig) => (*sig).write_len(),
@@ -295,12 +283,12 @@ impl Serialize for SubpacketData {
             SubpacketData::RegularExpression(regexp) => regexp.len(),
             SubpacketData::ExportableCertification(_) => 1,
             SubpacketData::IssuerFingerprint(fp) => 1 + fp.len(),
-            SubpacketData::PreferredEncryptionModes(algs) => algs.len(),
+            SubpacketData::PreferredEncryptionModes(modes) => modes.write_len(),
             SubpacketData::IntendedRecipientFingerprint(fp) => 1 + fp.len(),
-            SubpacketData::PreferredAeadAlgorithms(algs) => algs.len() * 2,
+            SubpacketData::PreferredAeadAlgorithms(algs) => algs.write_len(),
             SubpacketData::Experimental(_, body) => body.len(),
             SubpacketData::Other(_, body) => body.len(),
-            SubpacketData::SignatureTarget(_, _, hash) => 2 + hash.len(),
+            SubpacketData::SignatureTarget(target) => target.write_len(),
         }
     }
 }

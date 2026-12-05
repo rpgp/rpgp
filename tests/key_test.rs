@@ -20,8 +20,9 @@ use pgp::{
     },
     errors::Error,
     packet::{
-        KeyFlags, KnownFeatures, PacketHeader, Signature, SignatureType, Subpacket, SubpacketData,
-        UserAttribute, UserId,
+        KeyFlags, KnownFeatures, PacketHeader, PreferredCompressionAlgorithms,
+        PreferredHashAlgorithms, PreferredSymmetricAlgorithms, Signature, SignatureType, Subpacket,
+        SubpacketData, UserAttribute, UserId,
     },
     ser::Serialize,
     types::{
@@ -376,25 +377,25 @@ fn test_parse_details() {
     key_flags.set_certify(true);
     key_flags.set_sign(true);
 
-    let p_sym_algs = smallvec![
+    let p_sym_algs = PreferredSymmetricAlgorithms::from([
         SymmetricKeyAlgorithm::AES256,
         SymmetricKeyAlgorithm::AES192,
         SymmetricKeyAlgorithm::AES128,
         SymmetricKeyAlgorithm::CAST5,
         SymmetricKeyAlgorithm::TripleDES,
-    ];
-    let p_com_algs = smallvec![
+    ]);
+    let p_com_algs = PreferredCompressionAlgorithms::from([
         CompressionAlgorithm::ZLIB,
         CompressionAlgorithm::BZip2,
         CompressionAlgorithm::ZIP,
-    ];
-    let p_hash_algs = smallvec![
+    ]);
+    let p_hash_algs = PreferredHashAlgorithms::from([
         HashAlgorithm::Sha256,
         HashAlgorithm::Sha1,
         HashAlgorithm::Sha384,
         HashAlgorithm::Sha512,
         HashAlgorithm::Sha224,
-    ];
+    ]);
 
     let packet_header = PacketHeader::from_parts(
         PacketHeaderVersion::Old,

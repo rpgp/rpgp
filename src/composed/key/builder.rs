@@ -2,7 +2,6 @@ use std::cmp::PartialEq;
 
 use derive_builder::Builder;
 use rand::{CryptoRng, Rng};
-use smallvec::SmallVec;
 
 #[cfg(feature = "pqc")]
 use crate::crypto::{
@@ -12,15 +11,15 @@ use crate::crypto::{
 use crate::{
     composed::{KeyDetails, SignedSecretKey},
     crypto::{
-        aead::AeadAlgorithm, dsa, ecc_curve::ECCCurve, ecdh, ecdsa, ed448, ed25519, eddsa_legacy,
-        hash::HashAlgorithm, public_key::PublicKeyAlgorithm, rsa, sym::SymmetricKeyAlgorithm, x448,
-        x25519,
+        dsa, ecc_curve::ECCCurve, ecdh, ecdsa, ed448, ed25519, eddsa_legacy,
+        public_key::PublicKeyAlgorithm, rsa, x448, x25519,
     },
     errors::Result,
-    packet::{self, KeyFlags, PubKeyInner, UserAttribute, UserId},
-    types::{
-        self, CompressionAlgorithm, Password, PlainSecretParams, PublicParams, S2kParams, Timestamp,
+    packet::{
+        self, KeyFlags, PreferredAeadAlgorithms, PreferredCompressionAlgorithms,
+        PreferredHashAlgorithms, PreferredSymmetricAlgorithms, PubKeyInner, UserAttribute, UserId,
     },
+    types::{self, Password, PlainSecretParams, PublicParams, S2kParams, Timestamp},
 };
 
 /// A type to set a configuration for the two key flags
@@ -78,16 +77,16 @@ pub struct SecretKeyParams {
     // -- Public-facing preferences on the certificate
     /// List of symmetric algorithms that indicate which algorithms the key holder prefers to use.
     #[builder(default)]
-    preferred_symmetric_algorithms: SmallVec<[SymmetricKeyAlgorithm; 8]>,
+    preferred_symmetric_algorithms: PreferredSymmetricAlgorithms,
     /// List of hash algorithms that indicate which algorithms the key holder prefers to use.
     #[builder(default)]
-    preferred_hash_algorithms: SmallVec<[HashAlgorithm; 8]>,
+    preferred_hash_algorithms: PreferredHashAlgorithms,
     /// List of compression algorithms that indicate which algorithms the key holder prefers to use.
     #[builder(default)]
-    preferred_compression_algorithms: SmallVec<[CompressionAlgorithm; 8]>,
+    preferred_compression_algorithms: PreferredCompressionAlgorithms,
     /// List of AEAD algorithms that indicate which algorithms the key holder prefers to use.
     #[builder(default)]
-    preferred_aead_algorithms: SmallVec<[(SymmetricKeyAlgorithm, AeadAlgorithm); 4]>,
+    preferred_aead_algorithms: PreferredAeadAlgorithms,
 
     // -- Password-locking of the primary
     #[builder(default)]
@@ -642,13 +641,13 @@ mod tests {
 
     use rand::SeedableRng;
     use rand_chacha::ChaCha8Rng;
-    use smallvec::smallvec;
 
     use super::*;
     use crate::{
         composed::{Deserializable, SignedPublicKey, SignedSecretKey},
+        crypto::{hash::HashAlgorithm, sym::SymmetricKeyAlgorithm},
         packet::Features,
-        types::KeyVersion,
+        types::{CompressionAlgorithm, KeyVersion},
     };
 
     #[test]
@@ -683,22 +682,22 @@ mod tests {
             .can_certify(true)
             .can_sign(true)
             .primary_user_id("Me <me@mail.com>".into())
-            .preferred_symmetric_algorithms(smallvec![
+            .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([
                 SymmetricKeyAlgorithm::AES256,
                 SymmetricKeyAlgorithm::AES192,
                 SymmetricKeyAlgorithm::AES128,
-            ])
-            .preferred_hash_algorithms(smallvec![
+            ]))
+            .preferred_hash_algorithms(PreferredHashAlgorithms::from([
                 HashAlgorithm::Sha256,
                 HashAlgorithm::Sha384,
                 HashAlgorithm::Sha512,
                 HashAlgorithm::Sha224,
                 HashAlgorithm::Sha1,
-            ])
-            .preferred_compression_algorithms(smallvec![
+            ]))
+            .preferred_compression_algorithms(PreferredCompressionAlgorithms::from([
                 CompressionAlgorithm::ZLIB,
                 CompressionAlgorithm::ZIP,
-            ]);
+            ]));
 
         let key_params_enc = key_params
             .clone()
@@ -812,21 +811,21 @@ mod tests {
             .can_sign(true)
             .primary_user_id("Me-X <me-25519-legacy@mail.com>".into())
             .passphrase(None)
-            .preferred_symmetric_algorithms(smallvec![
+            .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([
                 SymmetricKeyAlgorithm::AES256,
                 SymmetricKeyAlgorithm::AES192,
                 SymmetricKeyAlgorithm::AES128,
-            ])
-            .preferred_hash_algorithms(smallvec![
+            ]))
+            .preferred_hash_algorithms(PreferredHashAlgorithms::from([
                 HashAlgorithm::Sha256,
                 HashAlgorithm::Sha384,
                 HashAlgorithm::Sha512,
                 HashAlgorithm::Sha224,
-            ])
-            .preferred_compression_algorithms(smallvec![
+            ]))
+            .preferred_compression_algorithms(PreferredCompressionAlgorithms::from([
                 CompressionAlgorithm::ZLIB,
                 CompressionAlgorithm::ZIP,
-            ])
+            ]))
             .subkey(
                 SubkeyParamsBuilder::default()
                     .key_type(KeyType::ECDH(ECCCurve::Curve25519Legacy))
@@ -910,21 +909,21 @@ mod tests {
             .can_sign(true)
             .primary_user_id("Me-X <me-25519-rfc9580@mail.com>".into())
             .passphrase(None)
-            .preferred_symmetric_algorithms(smallvec![
+            .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([
                 SymmetricKeyAlgorithm::AES256,
                 SymmetricKeyAlgorithm::AES192,
                 SymmetricKeyAlgorithm::AES128,
-            ])
-            .preferred_hash_algorithms(smallvec![
+            ]))
+            .preferred_hash_algorithms(PreferredHashAlgorithms::from([
                 HashAlgorithm::Sha256,
                 HashAlgorithm::Sha384,
                 HashAlgorithm::Sha512,
                 HashAlgorithm::Sha224,
-            ])
-            .preferred_compression_algorithms(smallvec![
+            ]))
+            .preferred_compression_algorithms(PreferredCompressionAlgorithms::from([
                 CompressionAlgorithm::ZLIB,
                 CompressionAlgorithm::ZIP,
-            ])
+            ]))
             .subkey(
                 SubkeyParamsBuilder::default()
                     .version(version)
@@ -984,21 +983,21 @@ mod tests {
             .can_sign(true)
             .primary_user_id("Me-X <me-ecdsa@mail.com>".into())
             .passphrase(None)
-            .preferred_symmetric_algorithms(smallvec![
+            .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([
                 SymmetricKeyAlgorithm::AES256,
                 SymmetricKeyAlgorithm::AES192,
                 SymmetricKeyAlgorithm::AES128,
-            ])
-            .preferred_hash_algorithms(smallvec![
+            ]))
+            .preferred_hash_algorithms(PreferredHashAlgorithms::from([
                 HashAlgorithm::Sha256,
                 HashAlgorithm::Sha384,
                 HashAlgorithm::Sha512,
                 HashAlgorithm::Sha224,
-            ])
-            .preferred_compression_algorithms(smallvec![
+            ]))
+            .preferred_compression_algorithms(PreferredCompressionAlgorithms::from([
                 CompressionAlgorithm::ZLIB,
                 CompressionAlgorithm::ZIP,
-            ])
+            ]))
             .subkey(
                 SubkeyParamsBuilder::default()
                     .version(version)
@@ -1129,21 +1128,21 @@ mod tests {
             .can_sign(true)
             .primary_user_id("Me-X <me-dsa@mail.com>".into())
             .passphrase(None)
-            .preferred_symmetric_algorithms(smallvec![
+            .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([
                 SymmetricKeyAlgorithm::AES256,
                 SymmetricKeyAlgorithm::AES192,
                 SymmetricKeyAlgorithm::AES128,
-            ])
-            .preferred_hash_algorithms(smallvec![
+            ]))
+            .preferred_hash_algorithms(PreferredHashAlgorithms::from([
                 HashAlgorithm::Sha256,
                 HashAlgorithm::Sha384,
                 HashAlgorithm::Sha512,
                 HashAlgorithm::Sha224,
-            ])
-            .preferred_compression_algorithms(smallvec![
+            ]))
+            .preferred_compression_algorithms(PreferredCompressionAlgorithms::from([
                 CompressionAlgorithm::ZLIB,
                 CompressionAlgorithm::ZIP,
-            ])
+            ]))
             .subkey(
                 SubkeyParamsBuilder::default()
                     .key_type(KeyType::ECDH(ECCCurve::Curve25519Legacy))
@@ -1258,16 +1257,19 @@ mod tests {
             .can_sign(true)
             .primary_user_id("Me-X <me-448-rfc9580@mail.com>".into())
             .passphrase(None)
-            .preferred_symmetric_algorithms(smallvec![
+            .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([
                 SymmetricKeyAlgorithm::AES256,
                 SymmetricKeyAlgorithm::AES192,
                 SymmetricKeyAlgorithm::AES128,
-            ])
-            .preferred_hash_algorithms(smallvec![HashAlgorithm::Sha3_512, HashAlgorithm::Sha512,])
-            .preferred_compression_algorithms(smallvec![
+            ]))
+            .preferred_hash_algorithms(PreferredHashAlgorithms::from([
+                HashAlgorithm::Sha3_512,
+                HashAlgorithm::Sha512,
+            ]))
+            .preferred_compression_algorithms(PreferredCompressionAlgorithms::from([
                 CompressionAlgorithm::ZLIB,
                 CompressionAlgorithm::ZIP,
-            ])
+            ]))
             .subkey(
                 SubkeyParamsBuilder::default()
                     .version(version)
@@ -1389,9 +1391,13 @@ mod tests {
             .can_certify(true)
             .can_sign(true)
             .primary_user_id("alice".into())
-            .preferred_symmetric_algorithms(smallvec![SymmetricKeyAlgorithm::AES256])
-            .preferred_hash_algorithms(smallvec![HashAlgorithm::Sha512])
-            .preferred_compression_algorithms(smallvec![CompressionAlgorithm::ZLIB])
+            .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([
+                SymmetricKeyAlgorithm::AES256,
+            ]))
+            .preferred_hash_algorithms(PreferredHashAlgorithms::from([HashAlgorithm::Sha512]))
+            .preferred_compression_algorithms(PreferredCompressionAlgorithms::from([
+                CompressionAlgorithm::ZLIB,
+            ]))
             .subkey(
                 SubkeyParamsBuilder::default()
                     .version(KeyVersion::V4)
@@ -1417,7 +1423,10 @@ mod tests {
         assert_eq!(user.signatures.len(), 1);
         let sig = user.signatures.first().unwrap();
         // ... key metadata is on that (primary user id binding) signature
-        assert_eq!(sig.preferred_hash_algs(), &[HashAlgorithm::Sha512]);
+        assert_eq!(
+            sig.preferred_hash_algs().unwrap(),
+            &PreferredHashAlgorithms::from([HashAlgorithm::Sha512])
+        );
         assert!(sig.key_flags().certify());
         assert!(sig.key_flags().sign());
         assert!(!sig.key_flags().encrypt_comms());
@@ -1437,9 +1446,13 @@ mod tests {
             .key_type(KeyType::Ed25519)
             .can_certify(true)
             .can_sign(true)
-            .preferred_symmetric_algorithms(smallvec![SymmetricKeyAlgorithm::AES256])
-            .preferred_hash_algorithms(smallvec![HashAlgorithm::Sha512])
-            .preferred_compression_algorithms(smallvec![CompressionAlgorithm::ZLIB])
+            .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([
+                SymmetricKeyAlgorithm::AES256,
+            ]))
+            .preferred_hash_algorithms(PreferredHashAlgorithms::from([HashAlgorithm::Sha512]))
+            .preferred_compression_algorithms(PreferredCompressionAlgorithms::from([
+                CompressionAlgorithm::ZLIB,
+            ]))
             .subkey(
                 SubkeyParamsBuilder::default()
                     .version(KeyVersion::V4)
@@ -1461,9 +1474,13 @@ mod tests {
             .can_certify(true)
             .can_sign(true)
             .primary_user_id("alice".into())
-            .preferred_symmetric_algorithms(smallvec![SymmetricKeyAlgorithm::AES256])
-            .preferred_hash_algorithms(smallvec![HashAlgorithm::Sha512])
-            .preferred_compression_algorithms(smallvec![CompressionAlgorithm::ZLIB])
+            .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([
+                SymmetricKeyAlgorithm::AES256,
+            ]))
+            .preferred_hash_algorithms(PreferredHashAlgorithms::from([HashAlgorithm::Sha512]))
+            .preferred_compression_algorithms(PreferredCompressionAlgorithms::from([
+                CompressionAlgorithm::ZLIB,
+            ]))
             .subkey(
                 SubkeyParamsBuilder::default()
                     .version(KeyVersion::V4)
@@ -1485,9 +1502,13 @@ mod tests {
             .can_certify(true)
             .can_sign(true)
             .primary_user_id("alice".into())
-            .preferred_symmetric_algorithms(smallvec![SymmetricKeyAlgorithm::AES256])
-            .preferred_hash_algorithms(smallvec![HashAlgorithm::Sha512])
-            .preferred_compression_algorithms(smallvec![CompressionAlgorithm::ZLIB])
+            .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([
+                SymmetricKeyAlgorithm::AES256,
+            ]))
+            .preferred_hash_algorithms(PreferredHashAlgorithms::from([HashAlgorithm::Sha512]))
+            .preferred_compression_algorithms(PreferredCompressionAlgorithms::from([
+                CompressionAlgorithm::ZLIB,
+            ]))
             .subkey(
                 SubkeyParamsBuilder::default()
                     .version(KeyVersion::V6)
@@ -1512,9 +1533,13 @@ mod tests {
             .can_sign(true)
             .feature_seipd_v2(true)
             .primary_user_id("alice".into())
-            .preferred_symmetric_algorithms(smallvec![SymmetricKeyAlgorithm::AES256])
-            .preferred_hash_algorithms(smallvec![HashAlgorithm::Sha512])
-            .preferred_compression_algorithms(smallvec![CompressionAlgorithm::ZLIB])
+            .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([
+                SymmetricKeyAlgorithm::AES256,
+            ]))
+            .preferred_hash_algorithms(PreferredHashAlgorithms::from([HashAlgorithm::Sha512]))
+            .preferred_compression_algorithms(PreferredCompressionAlgorithms::from([
+                CompressionAlgorithm::ZLIB,
+            ]))
             .subkey(
                 SubkeyParamsBuilder::default()
                     .version(KeyVersion::V6)
@@ -1535,7 +1560,10 @@ mod tests {
         assert_eq!(signed_key.details.direct_signatures.len(), 1);
         let sig = signed_key.details.direct_signatures.first().unwrap();
         // ... key metadata is on that dks signature
-        assert_eq!(sig.preferred_hash_algs(), &[HashAlgorithm::Sha512]);
+        assert_eq!(
+            sig.preferred_hash_algs().unwrap(),
+            &PreferredHashAlgorithms::from([HashAlgorithm::Sha512])
+        );
         assert!(sig.key_flags().certify());
         assert!(sig.key_flags().sign());
         assert!(!sig.key_flags().encrypt_comms());
@@ -1550,7 +1578,7 @@ mod tests {
         assert_eq!(user.signatures.len(), 1);
         let sig = user.signatures.first().unwrap();
         // NO key metadata is on that (primary user id binding) signature
-        assert_eq!(sig.preferred_hash_algs(), &[]);
+        assert!(sig.preferred_hash_algs().is_none());
         assert!(!sig.key_flags().certify());
         assert!(!sig.key_flags().sign());
         assert!(!sig.key_flags().encrypt_comms());
@@ -1575,9 +1603,13 @@ mod tests {
             .can_sign(true)
             .feature_seipd_v1(false) // signal that we don't like seipdv1
             .feature_seipd_v2(true)
-            .preferred_symmetric_algorithms(smallvec![SymmetricKeyAlgorithm::AES256])
-            .preferred_hash_algorithms(smallvec![HashAlgorithm::Sha512])
-            .preferred_compression_algorithms(smallvec![CompressionAlgorithm::ZLIB])
+            .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([
+                SymmetricKeyAlgorithm::AES256,
+            ]))
+            .preferred_hash_algorithms(PreferredHashAlgorithms::from([HashAlgorithm::Sha512]))
+            .preferred_compression_algorithms(PreferredCompressionAlgorithms::from([
+                CompressionAlgorithm::ZLIB,
+            ]))
             .subkey(
                 SubkeyParamsBuilder::default()
                     .version(KeyVersion::V6)
@@ -1599,7 +1631,10 @@ mod tests {
         assert_eq!(signed_key.details.direct_signatures.len(), 1);
         let sig = signed_key.details.direct_signatures.first().unwrap();
         // ... key metadata is on that dks signature
-        assert_eq!(sig.preferred_hash_algs(), &[HashAlgorithm::Sha512]);
+        assert_eq!(
+            sig.preferred_hash_algs().unwrap(),
+            &PreferredHashAlgorithms::from([HashAlgorithm::Sha512])
+        );
         assert!(sig.key_flags().certify());
         assert!(sig.key_flags().sign());
         assert!(!sig.key_flags().encrypt_comms());
@@ -1638,16 +1673,18 @@ mod tests {
             .can_sign(true)
             .primary_user_id("Me-X <me-ml-kem-x25519-rfc9580@mail.com>".into())
             .passphrase(None)
-            .preferred_symmetric_algorithms(smallvec![SymmetricKeyAlgorithm::AES256,])
-            .preferred_hash_algorithms(smallvec![
+            .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([
+                SymmetricKeyAlgorithm::AES256,
+            ]))
+            .preferred_hash_algorithms(PreferredHashAlgorithms::from([
                 HashAlgorithm::Sha256,
                 HashAlgorithm::Sha3_512,
                 HashAlgorithm::Sha512,
-            ])
-            .preferred_compression_algorithms(smallvec![
+            ]))
+            .preferred_compression_algorithms(PreferredCompressionAlgorithms::from([
                 CompressionAlgorithm::ZLIB,
                 CompressionAlgorithm::ZIP,
-            ])
+            ]))
             .subkey(
                 SubkeyParamsBuilder::default()
                     .version(version)
@@ -1717,16 +1754,18 @@ mod tests {
             .can_sign(true)
             .primary_user_id("Me-X <me-ml-kem-x448-rfc9580@mail.com>".into())
             .passphrase(None)
-            .preferred_symmetric_algorithms(smallvec![SymmetricKeyAlgorithm::AES256,])
-            .preferred_hash_algorithms(smallvec![
+            .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([
+                SymmetricKeyAlgorithm::AES256,
+            ]))
+            .preferred_hash_algorithms(PreferredHashAlgorithms::from([
                 HashAlgorithm::Sha256,
                 HashAlgorithm::Sha3_512,
                 HashAlgorithm::Sha512,
-            ])
-            .preferred_compression_algorithms(smallvec![
+            ]))
+            .preferred_compression_algorithms(PreferredCompressionAlgorithms::from([
                 CompressionAlgorithm::ZLIB,
                 CompressionAlgorithm::ZIP,
-            ])
+            ]))
             .subkey(
                 SubkeyParamsBuilder::default()
                     .version(version)
@@ -1864,12 +1903,14 @@ mod tests {
             .can_sign(true)
             .primary_user_id("Me-X me@mail.com>".into())
             .passphrase(None)
-            .preferred_symmetric_algorithms(smallvec![SymmetricKeyAlgorithm::AES256])
-            .preferred_hash_algorithms(smallvec![sign_hash])
-            .preferred_compression_algorithms(smallvec![
+            .preferred_symmetric_algorithms(PreferredSymmetricAlgorithms::from([
+                SymmetricKeyAlgorithm::AES256,
+            ]))
+            .preferred_hash_algorithms(PreferredHashAlgorithms::from([sign_hash]))
+            .preferred_compression_algorithms(PreferredCompressionAlgorithms::from([
                 CompressionAlgorithm::ZLIB,
                 CompressionAlgorithm::ZIP,
-            ])
+            ]))
             .subkey(
                 SubkeyParamsBuilder::default()
                     .version(version)

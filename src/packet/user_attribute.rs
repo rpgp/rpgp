@@ -280,7 +280,9 @@ impl UserAttribute {
 
         let hashed_subpackets = vec![
             Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::now()))?,
-            Subpacket::regular(SubpacketData::IssuerFingerprint(signer.fingerprint()))?,
+            Subpacket::regular(SubpacketData::IssuerFingerprint(
+                signer.fingerprint().into(),
+            ))?,
         ];
 
         let mut config = SignatureConfig::from_key(&mut rng, signer, typ)?;

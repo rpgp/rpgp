@@ -161,7 +161,9 @@ impl SubpacketConfig {
         match self {
             SubpacketConfig::Default => {
                 let hashed = vec![
-                    Subpacket::regular(SubpacketData::IssuerFingerprint(signer.fingerprint()))?,
+                    Subpacket::regular(SubpacketData::IssuerFingerprint(
+                        signer.fingerprint().into(),
+                    ))?,
                     Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::now()))?,
                 ];
 
@@ -2594,7 +2596,7 @@ mod tests {
 
         let hashed = vec![
             Subpacket::regular(SubpacketData::IssuerFingerprint(
-                key.public_key().fingerprint(),
+                key.public_key().fingerprint().into(),
             ))?,
             Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::now()))?,
             // Extra subpacket to assert it also goes into the signature
@@ -2635,7 +2637,7 @@ mod tests {
                 .find(|sp| sp.typ() == SubpacketType::IssuerFingerprint)
                 .map(|sp| sp.data.clone())
                 .unwrap(),
-            SubpacketData::IssuerFingerprint(key.public_key().fingerprint())
+            SubpacketData::IssuerFingerprint(key.public_key().fingerprint().into())
         );
         assert!(
             hashed
