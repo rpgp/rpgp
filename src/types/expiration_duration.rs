@@ -4,6 +4,8 @@ use byteorder::BigEndian;
 
 use crate::{parsing_reader::BufReadParsing as _, ser::Serialize};
 
+const SECONDS_PER_DAY: NonZero<u32> = NonZero::new(24 * 60 * 60).unwrap();
+
 /// Expiration duration in seconds.
 ///
 /// This is a payload for Key Expiration Time and Signature Expiration Time subpackets.
@@ -76,6 +78,13 @@ impl ExpirationDuration {
         match NonZero::<u32>::new(reader.read_be_u32()?) {
             None => Ok(Self::NoExpiration),
             Some(duration) => Ok(Self::Expiring { duration }),
+        }
+    }
+
+    /// Creates a new [`Duration`] that represents a given number of days.
+    pub fn from_days(days: NonZero<u32>) -> Self {
+        Self::Expiring {
+            duration: days.saturating_mul(SECONDS_PER_DAY),
         }
     }
 }
