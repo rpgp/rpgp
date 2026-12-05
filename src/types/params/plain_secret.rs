@@ -18,9 +18,9 @@ use crate::crypto::{
 use crate::{
     composed::{PlainSessionKey, RawSessionKey},
     crypto::{
-        Decryptor, aead_key,aead::AeadAlgorithm, checksum, dsa, ecc_curve::ECCCurve, ecdh, ecdsa, ed448,ed25519, ed448,
-        eddsa_legacy, elgamal, public_key::PublicKeyAlgorithm, rsa, sym::SymmetricKeyAlgorithm,
-         x448, x25519,
+        Decryptor, aead::AeadAlgorithm, checksum, dsa, ecc_curve::ECCCurve, ecdh, ecdsa, ed448,
+        ed25519, eddsa_legacy, elgamal, public_key::PublicKeyAlgorithm, rsa,
+        sym::SymmetricKeyAlgorithm, x448, x25519,
     },
     errors::{Result, bail, ensure, ensure_eq, unimplemented_err, unsupported_err},
     parsing_reader::BufReadParsing,
