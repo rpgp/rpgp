@@ -11,8 +11,8 @@ use sha2::Sha512;
 use zeroize::{ZeroizeOnDrop, Zeroizing};
 
 use crate::{
-    crypto::{aead::AeadAlgorithm, sym::SymmetricKeyAlgorithm, Decryptor, HashAlgorithm},
-    errors::{bail, ensure_eq, Result},
+    crypto::{Decryptor, HashAlgorithm, aead::AeadAlgorithm, sym::SymmetricKeyAlgorithm},
+    errors::{Result, bail, ensure_eq},
     packet::SignatureVersion,
     ser::Serialize,
     types::{PkeskVersion, SignatureBytes, Tag},
@@ -102,7 +102,7 @@ impl SecretKey {
             aead,
         };
 
-        let (key, iv) = Self::derive_key_iv(&self.key, salt, info);
+        let (key, iv) = Self::derive_key_iv(&self.key, salt, info)?;
 
         // An authentication tag of the size specified by the AEAD mode, created by encrypting the
         // empty value with the message authentication key and IV computed as described in Section
@@ -124,11 +124,13 @@ impl SecretKey {
         persistent_key: &[u8],
         salt: &[u8; 32],
         info: InfoParameter,
-    ) -> (Zeroizing<Vec<u8>>, Zeroizing<Vec<u8>>) {
+    ) -> Result<(Zeroizing<Vec<u8>>, Zeroizing<Vec<u8>>)> {
         let hk = Hkdf::<Sha512>::new(Some(salt), persistent_key);
 
         let key_size = info.sym_alg.key_size();
-        let nonce_size = info.aead.nonce_size();
+        let Some(nonce_size) = info.aead.nonce_size() else {
+            bail!("Unsupported AEAD mode {:?}", info.aead);
+        };
 
         // M + N bits are derived using HKDF.
         // The left-most M bits are used as symmetric algorithm key, the remaining N bits are
@@ -142,7 +144,7 @@ impl SecretKey {
         let iv = Zeroizing::new(output.split_off(key_size));
         let key = output;
 
-        (key, iv)
+        Ok((key, iv))
     }
 }
 
@@ -157,7 +159,7 @@ impl Decryptor for SecretKey {
             aead: data.aead,
         };
 
-        let (key, iv) = Self::derive_key_iv(&self.key, data.salt, info);
+        let (key, iv) = Self::derive_key_iv(&self.key, data.salt, info)?;
 
         let mut buf = data.data.into();
 
@@ -210,7 +212,8 @@ mod tests {
                 sym_alg: SYM_ALG,
                 aead: AeadAlgorithm::Ocb,
             },
-        );
+        )
+        .expect("Known AEAD");
 
         assert_eq!(
             **key,
