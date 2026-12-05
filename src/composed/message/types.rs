@@ -1341,8 +1341,14 @@ impl TheRing<'_> {
                     esk.id(),
                     esk.fingerprint()
                 );
-                for (i, psk) in self.persistent_symmetric_keys.iter().enumerate() {
-                    result.persistent_symmetric_keys[i] = InnerRingResult::NoMatch;
+
+                for (i, (psk, psk_result)) in self
+                    .persistent_symmetric_keys
+                    .iter()
+                    .zip(&mut result.persistent_symmetric_keys)
+                    .enumerate()
+                {
+                    *psk_result = InnerRingResult::NoMatch;
 
                     // try primary key
                     debug!("checking persistent symmetric key: {:?}", psk.fingerprint());
@@ -1350,7 +1356,7 @@ impl TheRing<'_> {
                         let (res, session_key) =
                             self.try_decrypt(values, typ, &psk, psk.secret_params().is_encrypted());
 
-                        result.persistent_symmetric_keys[i] = res;
+                        *psk_result = res;
 
                         if let Some(session_key) = session_key {
                             pkesk_session_keys.push((i, session_key));

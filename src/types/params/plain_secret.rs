@@ -463,15 +463,14 @@ impl PlainSecretParams {
                 return match typ {
                     EskType::V3_4 => {
                         // For v3/4 the cleartext is: "symmetric algorithm + session key"
-                        ensure!(
-                            decrypted.len() > 1,
-                            "Decrypted PKESK plaintext is implausibly short"
-                        );
+                        let Some((&sym_alg, key)) = decrypted.split_first() else {
+                            bail!("Decrypted PKESK plaintext is implausibly short");
+                        };
 
-                        let sym_alg = (*decrypted)[0].into();
-                        let key = (*decrypted)[1..].into();
-
-                        Ok(PlainSessionKey::V3_4 { key, sym_alg })
+                        Ok(PlainSessionKey::V3_4 {
+                            key: key.into(),
+                            sym_alg: sym_alg.into(),
+                        })
                     }
                     EskType::V6 => Ok(PlainSessionKey::V6 {
                         key: decrypted.into(),
