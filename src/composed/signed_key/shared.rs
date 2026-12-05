@@ -9,7 +9,6 @@ use crate::{
         ArmorOptions,
         key::KeyDetails,
         signed_key::{SignedPublicKey, SignedSecretKey},
-        ArmorOptions,
     },
     errors::{Result, ensure},
     packet,
