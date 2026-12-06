@@ -156,34 +156,34 @@ parse_dumps!(
     (
         test_parse_dumps_0,
         0,
-        17_607,
+        17_608,
         // Hash::Other(4)
         0,
-        25,
+        24,
         3361,
         20_993
     ),
     (
         test_parse_dumps_1,
         1,
-        17_455,
+        17_456,
         // - Hash::Other(4)
         // - Elgamal verify
         6,
-        14,
+        13,
         3521,
         20_996
     ),
     (
         test_parse_dumps_2,
         2,
-        17_482,
+        17_483,
         // - Hash::Other(4)
         // - Hash::Other(5)
         // - Elgamal verify
         3,
-        23,
-        3483,
+        20,
+        3485,
         20_991
     ),
     (
@@ -210,12 +210,12 @@ parse_dumps!(
     (
         test_parse_dumps_5,
         5,
-        17_531,
+        17_533,
         // - Hash::Other(4)
         // - Elgamal verify
         7,
-        22,
-        3442,
+        19,
+        3443,
         21_002
     ),
     (
@@ -224,9 +224,9 @@ parse_dumps!(
         17_588,
         // - Elgamal verify
         1,
-        16,
-        3392,
-        20_997
+        13,
+        3393,
+        20_995
     ),
     (
         test_parse_dumps_7,
@@ -241,11 +241,11 @@ parse_dumps!(
     (
         test_parse_dumps_8,
         8,
-        17_617,
+        17_619,
         // - Hash::Other(5)
         // - Elgamal verify
         5,
-        12,
+        10,
         3367,
         21_001
     ),
@@ -1955,6 +1955,31 @@ fn test_unlock_malleablecfb() -> TestResult {
         .unlock(&Password::from("password"), |_, _| Ok(()))?;
 
     assert!(res.is_ok());
+
+    Ok(())
+}
+
+/// This is a test case from the OpenPGP interop suite, in the "Mock PQ subkey" section
+///
+/// It verifies that implementations can gracefully ignore the presence of a subkey that they can't parse.
+#[test]
+fn test_tolerate_bad_subkey() -> TestResult {
+    let _ = pretty_env_logger::try_init();
+
+    const DATA: &str = "Hello World :)";
+
+    let (public, _) =
+        SignedPublicKey::from_armor_single(File::open("./tests/ecdh/interop/bad_subkey.pub")?)
+            .expect("parse");
+
+    // The ECDH subkey has an unknown curve, and its key material is not an MPI.
+    // It can't be parsed, so it's skipped (together with its binding signature).
+    assert!(public.public_subkeys.is_empty());
+
+    let (sig, _) = DetachedSignature::from_armor_file("./tests/ecdh/interop/sig")?;
+
+    sig.verify(&public.primary_key, DATA.as_bytes())
+        .expect("verify ok");
 
     Ok(())
 }
