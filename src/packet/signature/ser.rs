@@ -161,7 +161,7 @@ impl Serialize for SubpacketData {
                 algs.to_writer(writer)?;
             }
             SubpacketData::KeyServerPreferences(prefs) => {
-                writer.write_all(prefs)?;
+                prefs.to_writer(writer)?;
             }
             SubpacketData::KeyFlags(flags) => {
                 flags.to_writer(writer)?;
@@ -261,7 +261,7 @@ impl Serialize for SubpacketData {
             SubpacketData::PreferredSymmetricAlgorithms(algs) => algs.write_len(),
             SubpacketData::PreferredHashAlgorithms(algs) => algs.write_len(),
             SubpacketData::PreferredCompressionAlgorithms(algs) => algs.write_len(),
-            SubpacketData::KeyServerPreferences(prefs) => prefs.len(),
+            SubpacketData::KeyServerPreferences(prefs) => prefs.write_len(),
             SubpacketData::KeyFlags(flags) => flags.write_len(),
             SubpacketData::Features(features) => features.write_len(),
             SubpacketData::RevocationReason(reason) => reason.write_len(),

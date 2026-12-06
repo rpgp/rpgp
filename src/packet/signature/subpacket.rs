@@ -4,15 +4,14 @@ use byteorder::{BigEndian, WriteBytesExt};
 use bytes::Bytes;
 #[cfg(test)]
 use proptest::prelude::*;
-use smallvec::SmallVec;
 
 use crate::{
     errors::Result,
     packet::{
-        Features, IntendedRecipientFingerprint, IssuerFingerprint, KeyFlags, Notation,
-        PreferredAeadAlgorithms, PreferredCompressionAlgorithms, PreferredEncryptionModes,
-        PreferredHashAlgorithms, PreferredSymmetricAlgorithms, RevocationReason, Signature,
-        SignatureTarget,
+        Features, IntendedRecipientFingerprint, IssuerFingerprint, KeyFlags, KeyServerPreferences,
+        Notation, PreferredAeadAlgorithms, PreferredCompressionAlgorithms,
+        PreferredEncryptionModes, PreferredHashAlgorithms, PreferredSymmetricAlgorithms,
+        RevocationReason, Signature, SignatureTarget,
     },
     parsing_reader::BufReadParsing,
     ser::Serialize,
@@ -300,16 +299,7 @@ pub enum SubpacketData {
     PreferredHashAlgorithms(PreferredHashAlgorithms),
     /// List of compression algorithms that indicate which algorithms the key holder prefers to use.
     PreferredCompressionAlgorithms(PreferredCompressionAlgorithms),
-    KeyServerPreferences(
-        #[debug("{}", hex::encode(_0))]
-        #[cfg_attr(
-            test,
-            proptest(
-                strategy = "prop::collection::vec(any::<u8>(), 0..=4).prop_map(SmallVec::from_vec)"
-            )
-        )]
-        SmallVec<[u8; 4]>,
-    ),
+    KeyServerPreferences(KeyServerPreferences),
     KeyFlags(KeyFlags),
     Features(Features),
     RevocationReason(RevocationReason),

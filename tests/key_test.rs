@@ -466,7 +466,7 @@ fn test_parse_details() {
             ))
             .unwrap(),
             Subpacket::regular(SubpacketData::Features(KnownFeatures::from(0x01).into())).unwrap(),
-            Subpacket::regular(SubpacketData::KeyServerPreferences(smallvec![128])).unwrap(),
+            Subpacket::regular(SubpacketData::KeyServerPreferences([128].into())).unwrap(),
         ],
         vec![issuer.clone()],
     );
@@ -549,7 +549,7 @@ fn test_parse_details() {
             ))
             .unwrap(),
             Subpacket::regular(SubpacketData::Features(KnownFeatures::from(0x01).into())).unwrap(),
-            Subpacket::regular(SubpacketData::KeyServerPreferences(smallvec![128])).unwrap(),
+            Subpacket::regular(SubpacketData::KeyServerPreferences([128].into())).unwrap(),
         ],
         vec![issuer.clone()],
     );
@@ -637,7 +637,7 @@ fn test_parse_details() {
             Subpacket::regular(SubpacketData::PreferredHashAlgorithms(p_hash_algs)).unwrap(),
             Subpacket::regular(SubpacketData::PreferredCompressionAlgorithms(p_com_algs)).unwrap(),
             Subpacket::regular(SubpacketData::Features(KnownFeatures::from(0x01).into())).unwrap(),
-            Subpacket::regular(SubpacketData::KeyServerPreferences(smallvec![128])).unwrap(),
+            Subpacket::regular(SubpacketData::KeyServerPreferences([128].into())).unwrap(),
         ],
         vec![issuer],
     );

@@ -1,12 +1,11 @@
 use std::{io::BufRead, str};
 
 use log::{debug, warn};
-use smallvec::SmallVec;
 
 use super::{
-    KeyFlags, PreferredAeadAlgorithms, PreferredCompressionAlgorithms, PreferredEncryptionModes,
-    PreferredHashAlgorithms, PreferredSymmetricAlgorithms, RevocationReason, Signature,
-    SignatureTarget, SignatureType, SignatureVersion,
+    KeyFlags, KeyServerPreferences, PreferredAeadAlgorithms, PreferredCompressionAlgorithms,
+    PreferredEncryptionModes, PreferredHashAlgorithms, PreferredSymmetricAlgorithms,
+    RevocationReason, Signature, SignatureTarget, SignatureType, SignatureVersion,
 };
 use crate::{
     crypto::{hash::HashAlgorithm, public_key::PublicKeyAlgorithm},
@@ -557,8 +556,8 @@ fn notation_data<B: BufRead>(mut i: B) -> Result<SubpacketData> {
 
 /// Parse a Key Server Preferences subpacket
 /// https://www.rfc-editor.org/rfc/rfc9580.html#name-key-server-preferences
-fn key_server_prefs<B: BufRead>(mut i: B) -> Result<SubpacketData> {
-    let prefs = SmallVec::from_slice(&i.rest()?);
+fn key_server_prefs<B: BufRead>(i: B) -> Result<SubpacketData> {
+    let prefs = KeyServerPreferences::try_from_reader(i)?;
 
     Ok(SubpacketData::KeyServerPreferences(prefs))
 }

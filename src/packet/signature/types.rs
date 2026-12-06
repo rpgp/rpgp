@@ -29,6 +29,7 @@ mod features;
 mod intended_recipient_fingerprint;
 mod issuer_fingerprint;
 mod key_flags;
+mod key_server_preferences;
 mod notation;
 mod preferred_aead_algorithms;
 mod preferred_compression_algorithms;
@@ -42,6 +43,7 @@ pub use features::{Features, KnownFeatures};
 pub use intended_recipient_fingerprint::IntendedRecipientFingerprint;
 pub use issuer_fingerprint::IssuerFingerprint;
 pub use key_flags::KeyFlags;
+pub use key_server_preferences::KeyServerPreferences;
 pub use notation::Notation;
 pub use preferred_aead_algorithms::PreferredAeadAlgorithms;
 pub use preferred_compression_algorithms::PreferredCompressionAlgorithms;
@@ -931,7 +933,7 @@ impl Signature {
         self.config()
             .and_then(|c| {
                 c.hashed_subpackets().find_map(|p| match &p.data {
-                    SubpacketData::KeyServerPreferences(d) => Some(&d[..]),
+                    SubpacketData::KeyServerPreferences(d) => Some(&d.preferences[..]),
                     _ => None,
                 })
             })
