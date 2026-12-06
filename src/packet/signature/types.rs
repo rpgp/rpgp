@@ -335,6 +335,38 @@ impl Signature {
         }
     }
 
+    /// Retains only the unhashed subpackets accepted by `f`, removing the others.
+    pub fn unhashed_subpackets_retain<F>(&mut self, mut f: F) -> Result<()>
+    where
+        F: FnMut(&Subpacket) -> bool,
+    {
+        if let InnerSignature::Known { ref mut config, .. } = self.inner {
+            let packetlen =
+                if let PacketLength::Fixed(packetlen) = self.packet_header.packet_length_mut() {
+                    packetlen
+                } else {
+                    bail!(
+                        "Unexpected PacketLength encoding {:?}, can't modify the unhashed area",
+                        self.packet_header.packet_length()
+                    );
+                };
+
+            let mut removed_len = 0usize;
+            config.unhashed_subpackets.retain(|subpacket| {
+                let keep = f(subpacket);
+                if !keep {
+                    removed_len += subpacket.write_len();
+                }
+                keep
+            });
+            *packetlen -= u32::try_from(removed_len)?;
+
+            Ok(())
+        } else {
+            bail!("Unknown Signature type, can't retain Subpacket");
+        }
+    }
+
     /// Sorts the subpackets in the unhashed area with a comparison function,
     /// preserving initial order of equal elements.
     pub fn unhashed_subpackets_sort_by<F>(&mut self, compare: F)
@@ -2046,6 +2078,49 @@ pwsJtT3sJB2q5NoA
         assert_eq!(
             &subpacket_type_list(&sig),
             &[SubpacketType::Notation, SubpacketType::Notation]
+        );
+
+        let packet_len_before = match sig.packet_header.packet_length() {
+            PacketLength::Fixed(len) => len,
+            other => panic!("unexpected packet length: {other:?}"),
+        };
+        let removed_len = sig
+            .config()
+            .unwrap()
+            .unhashed_subpackets
+            .first()
+            .unwrap()
+            .write_len();
+        let mut remove_first = true;
+        sig.unhashed_subpackets_retain(|_| {
+            if remove_first {
+                remove_first = false;
+                false
+            } else {
+                true
+            }
+        })
+        .unwrap();
+        assert_eq!(sig.config().unwrap().unhashed_subpackets.len(), 1);
+        assert_eq!(
+            sig.packet_header.packet_length(),
+            PacketLength::Fixed(packet_len_before - u32::try_from(removed_len).unwrap())
+        );
+
+        let remaining_len = sig
+            .config()
+            .unwrap()
+            .unhashed_subpackets
+            .first()
+            .unwrap()
+            .write_len();
+        sig.unhashed_subpackets_retain(|_| false).unwrap();
+        assert!(sig.config().unwrap().unhashed_subpackets.is_empty());
+        assert_eq!(
+            sig.packet_header.packet_length(),
+            PacketLength::Fixed(
+                packet_len_before - u32::try_from(removed_len + remaining_len).unwrap()
+            )
         );
     }
 
