@@ -2,8 +2,6 @@
 extern crate log;
 #[macro_use]
 extern crate pretty_assertions;
-#[macro_use]
-extern crate smallvec;
 
 use std::{fs::File, io::Read, path::Path};
 
