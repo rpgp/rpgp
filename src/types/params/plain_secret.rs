@@ -427,6 +427,15 @@ impl PlainSecretParams {
             (PlainSecretParams::RSA(priv_key), PkeskBytes::Rsa { mpi }) => {
                 priv_key.decrypt(&mpi.to_owned())?
             }
+            #[cfg(feature = "elgamal")]
+            (PlainSecretParams::Elgamal(priv_key), PkeskBytes::Elgamal { first, second }) => {
+                // RFC 9580 (section 5.1.4) only defines Elgamal for v3 PKESK.
+                ensure!(
+                    matches!(typ, EskType::V3_4),
+                    "Elgamal is only valid in a v3 PKESK"
+                );
+                priv_key.decrypt(elgamal::EncryptionFields { first, second })?
+            }
             (PlainSecretParams::DSA(_), _) => bail!("DSA is only used for signing"),
             (PlainSecretParams::ECDSA(_), _) => bail!("ECDSA is only used for signing"),
             (

@@ -90,6 +90,7 @@ eax = "0.5.0"
 ocb3 = "0.1"
 aes-kw = { version = "0.2.1", features = ["std"] }
 cx448 = { version = "0.1.1", features = ["zeroize"] }
+crypto-bigint = { version = "0.7.11", default-features = false, features = ["alloc", "zeroize"], optional = true }
 num-bigint = { version = "0.8.6", features = [
     "rand",
     "i128",
@@ -120,6 +121,9 @@ hex-literal = "0.4"
 pretty_assertions = "1"
 pretty_env_logger = "0.6"
 rand_chacha = "0.3"
+# Reference implementation for the Elgamal differential tests. Keeps them building once the normal
+# dependency is removed (#573).
+num-bigint = { version = "0.8.6", features = ["rand"], package = "num-bigint-dig" }
 rand_xorshift = "0.3"
 rayon = "1.10"
 serde = { version = "1.0.217", features = ["derive"] }
@@ -144,6 +148,7 @@ large-rsa = []
 malformed-artifact-compat = []
 
 pqc = ["dep:ml-kem", "dep:ml-dsa", "dep:slh-dsa"]
+elgamal = ["dep:crypto-bigint"]
 draft-wussler-openpgp-forwarding = []
 
 [profile.bench]
