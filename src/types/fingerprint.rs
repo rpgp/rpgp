@@ -12,23 +12,23 @@ use crate::{
 #[derive(Clone, Eq, Hash, PartialEq, derive_more::Debug, derive_more::Display)]
 #[cfg_attr(test, derive(proptest_derive::Arbitrary))]
 pub enum Fingerprint {
-    #[debug("{}", hex::encode(_0))]
+    #[debug("V2({})", hex::encode(_0))]
     #[display("{}", hex::encode(_0))]
     V2([u8; 16]),
-    #[debug("{}", hex::encode(_0))]
+    #[debug("V3({})", hex::encode(_0))]
     #[display("{}", hex::encode(_0))]
     V3([u8; 16]),
-    #[debug("{}", hex::encode(_0))]
+    #[debug("V4({})", hex::encode(_0))]
     #[display("{}", hex::encode(_0))]
     V4([u8; 20]),
-    #[debug("{}", hex::encode(_0))]
+    #[debug("V5({})", hex::encode(_0))]
     #[display("{}", hex::encode(_0))]
     V5([u8; 32]),
-    #[debug("{}", hex::encode(_0))]
+    #[debug("V6({})", hex::encode(_0))]
     #[display("{}", hex::encode(_0))]
     V6([u8; 32]),
 
-    #[debug("{}", hex::encode(_0))]
+    #[debug("Unknown({})", hex::encode(_0))]
     #[display("{}", hex::encode(_0))]
     #[cfg_attr(test, proptest(skip))]
     /// Fingerprint with unknown key version

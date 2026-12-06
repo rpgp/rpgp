@@ -12,11 +12,11 @@ use crate::{
     },
     errors::{Result, bail, ensure, unimplemented_err, unsupported_err},
     packet::{
-        Signature, SignatureType, SignatureVersion, Subpacket, SubpacketData, SubpacketType,
-        types::serialize_for_hashing,
+        IssuerFingerprint, Signature, SignatureType, SignatureVersion, Subpacket, SubpacketData,
+        SubpacketType, types::serialize_for_hashing,
     },
     ser::Serialize,
-    types::{Fingerprint, KeyDetails, KeyId, KeyVersion, Password, SigningKey, Tag, Timestamp},
+    types::{KeyDetails, KeyId, KeyVersion, Password, SigningKey, Tag, Timestamp},
     util::NormalizingHasher,
 };
 
@@ -731,7 +731,7 @@ impl SignatureConfig {
     /// <https://www.rfc-editor.org/rfc/rfc9580.html#name-issuer-fingerprint>
     ///
     /// Returns Issuer Fingerprint subpacket data from both the hashed and unhashed area.
-    pub fn issuer_fingerprint(&self) -> Vec<&Fingerprint> {
+    pub fn issuer_fingerprint(&self) -> Vec<&IssuerFingerprint> {
         self.hashed_subpackets()
             .chain(self.unhashed_subpackets())
             .filter_map(|sp| match &sp.data {
@@ -869,7 +869,7 @@ mod tests {
         config.hashed_subpackets = vec![
             Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::now())).unwrap(),
             Subpacket::regular(SubpacketData::IssuerFingerprint(
-                alice.primary_key.fingerprint(),
+                alice.primary_key.fingerprint().into(),
             ))
             .unwrap(),
             Subpacket::regular(SubpacketData::TrustSignature(5, 120)).unwrap(),

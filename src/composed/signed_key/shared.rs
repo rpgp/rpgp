@@ -1,7 +1,6 @@
 use std::io;
 
 use log::warn;
-use smallvec::SmallVec;
 use snafu::Snafu;
 
 use crate::{
@@ -11,8 +10,11 @@ use crate::{
         signed_key::{SignedPublicKey, SignedSecretKey},
     },
     errors::{Result, ensure},
-    packet,
-    packet::{Features, KeyFlags, PacketTrait, SignatureVersion},
+    packet::{
+        self, Features, KeyFlags, PacketTrait, PreferredAeadAlgorithms,
+        PreferredCompressionAlgorithms, PreferredHashAlgorithms, PreferredSymmetricAlgorithms,
+        SignatureVersion,
+    },
     ser::Serialize,
     types::{KeyVersion, PacketLength, SignedUser, SignedUserAttribute, VerifyingKey},
 };
@@ -179,12 +181,18 @@ impl SignedKeyDetails {
             let keyflags = first_dks.key_flags();
             let features = first_dks.features();
 
-            let preferred_symmetric_algorithms =
-                SmallVec::from_slice(first_dks.preferred_symmetric_algs());
-            let preferred_hash_algorithms = SmallVec::from_slice(first_dks.preferred_hash_algs());
-            let preferred_compression_algorithms =
-                SmallVec::from_slice(first_dks.preferred_compression_algs());
-            let preferred_aead_algorithms = SmallVec::from_slice(first_dks.preferred_aead_algs());
+            let preferred_symmetric_algorithms = first_dks
+                .preferred_symmetric_algs()
+                .map_or_else(PreferredSymmetricAlgorithms::default, |algs| algs.clone());
+            let preferred_hash_algorithms = first_dks
+                .preferred_hash_algs()
+                .map_or_else(PreferredHashAlgorithms::default, |algs| algs.clone());
+            let preferred_compression_algorithms = first_dks
+                .preferred_compression_algs()
+                .map_or_else(PreferredCompressionAlgorithms::default, |algs| algs.clone());
+            let preferred_aead_algorithms = first_dks
+                .preferred_aead_algs()
+                .map_or_else(PreferredAeadAlgorithms::default, |algs| algs.clone());
 
             let primary_user = self
                 .users
@@ -228,12 +236,18 @@ impl SignedKeyDetails {
             let keyflags = primary_sig.key_flags();
             let features = primary_sig.features();
 
-            let preferred_symmetric_algorithms =
-                SmallVec::from_slice(primary_sig.preferred_symmetric_algs());
-            let preferred_hash_algorithms = SmallVec::from_slice(primary_sig.preferred_hash_algs());
-            let preferred_compression_algorithms =
-                SmallVec::from_slice(primary_sig.preferred_compression_algs());
-            let preferred_aead_algorithms = SmallVec::from_slice(primary_sig.preferred_aead_algs());
+            let preferred_symmetric_algorithms = primary_sig
+                .preferred_symmetric_algs()
+                .map_or_else(PreferredSymmetricAlgorithms::default, |algs| algs.clone());
+            let preferred_hash_algorithms = primary_sig
+                .preferred_hash_algs()
+                .map_or_else(PreferredHashAlgorithms::default, |algs| algs.clone());
+            let preferred_compression_algorithms = primary_sig
+                .preferred_compression_algs()
+                .map_or_else(PreferredCompressionAlgorithms::default, |algs| algs.clone());
+            let preferred_aead_algorithms = primary_sig
+                .preferred_aead_algs()
+                .map_or_else(PreferredAeadAlgorithms::default, |algs| algs.clone());
 
             KeyDetails::new(
                 Some(primary_user.id.clone()),
@@ -274,7 +288,7 @@ impl SignedKeyDetails {
                 vec![].into(),
                 vec![].into(),
                 vec![].into(),
-                vec![].into(),
+                PreferredAeadAlgorithms::default(),
             )
         }
     }
