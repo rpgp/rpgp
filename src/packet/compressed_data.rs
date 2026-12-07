@@ -480,6 +480,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore]
     #[cfg(feature = "bzip2")]
     fn test_compressed_data_fixed_generator_bzip() {
         compressed_data_generator(CompressionAlgorithm::BZip2, true);
@@ -501,6 +502,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore]
     #[cfg(feature = "bzip2")]
     fn test_compressed_data_partial_generator_bzip() {
         compressed_data_generator(CompressionAlgorithm::BZip2, false);

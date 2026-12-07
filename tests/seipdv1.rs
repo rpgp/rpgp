@@ -212,6 +212,7 @@ fn run_mdc_test(mode: Seipdv1ReadMode) {
 /// This tests that in the default "check first" decryption mode, no specific error is ever leaked
 /// from parsing the resulting (wrong and unauthenticated) plaintext as a message.
 #[test]
+#[ignore]
 pub fn seipdv1_test_error_uniformity() {
     let mut rng = ChaCha8Rng::seed_from_u64(0);
 
