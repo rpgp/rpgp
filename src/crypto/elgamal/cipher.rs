@@ -1,6 +1,3 @@
-//! Elgamal encryption and decryption (RFC 9580, section 5.1.4). The `elgamal` feature enables
-//! this module.
-
 use crypto_bigint::{
     BoxedUint, Odd,
     modular::{BoxedMontyForm, BoxedMontyParams},
@@ -16,7 +13,8 @@ use crate::{
     types::{ElgamalPublicParams, Mpi, PkeskBytes},
 };
 
-/// An Elgamal-encrypted session key, `c1 = g^k mod p` and `c2 = m * y^k mod p`.
+/// An Elgamal-encrypted session key, `c1 = g^k mod p` and `c2 = m * y^k mod p`, as
+/// <https://www.rfc-editor.org/rfc/rfc9580.html#pkesk-elgamal> lays it out.
 pub struct EncryptionFields<'a> {
     pub first: &'a Mpi,
     pub second: &'a Mpi,

@@ -46,7 +46,7 @@ see the "rpgpie" results in the [OpenPGP interoperability test suite](https://te
   - [x] Import
 - [x] Public-Key Algorithms
   - [x] RSA
-  - [ ] 🚫 Elgamal (Encrypt only)
+  - [x] Elgamal (encryption and decryption, behind the `elgamal` feature)
   - [x] DSA
   - [x] ECDH
   - [x] ECDSA

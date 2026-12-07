@@ -1,3 +1,5 @@
+//! Elgamal keys (RFC 9580, section 5.1.4). Encrypting and decrypting need the `elgamal` feature.
+
 use zeroize::Zeroize;
 
 use crate::{
