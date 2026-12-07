@@ -122,8 +122,8 @@ pretty_env_logger = "0.6"
 rand_chacha = "0.3"
 rand_xorshift = "0.3"
 rayon = "1.10"
-serde = { version = "1.0.217", features = ["derive"] }
-serde_json = "1.0.47"
+serde = { version = "1.0.220", features = ["derive"] }
+serde_json = "1.0.157"
 criterion = { version = "0.5", features = ["html_reports"] }
 tempfile = "3.27.0"
 proptest = { version = "1.6.0", features = ["proptest-macro"] }
