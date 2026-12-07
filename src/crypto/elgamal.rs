@@ -5,6 +5,11 @@ use crate::{
     types::{ElgamalPublicParams, Mpi},
 };
 
+#[cfg(feature = "elgamal")]
+mod cipher;
+#[cfg(feature = "elgamal")]
+pub use cipher::{EncryptionFields, encrypt};
+
 /// Secret key for Elgamal.
 #[derive(Clone, PartialEq, Zeroize, derive_more::Debug, Eq)]
 pub struct SecretKey {

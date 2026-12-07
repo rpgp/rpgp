@@ -37,6 +37,24 @@ impl ElgamalPublicParams {
     }
 }
 
+#[cfg(feature = "elgamal")]
+impl ElgamalPublicParams {
+    /// The prime modulus `p`.
+    pub(crate) fn p(&self) -> &Mpi {
+        &self.p
+    }
+
+    /// The group generator `g`.
+    pub(crate) fn g(&self) -> &Mpi {
+        &self.g
+    }
+
+    /// The public value `y = g^x mod p`.
+    pub(crate) fn y(&self) -> &Mpi {
+        &self.y
+    }
+}
+
 impl Serialize for ElgamalPublicParams {
     fn to_writer<W: io::Write>(&self, writer: &mut W) -> Result<()> {
         self.p.to_writer(writer)?;
