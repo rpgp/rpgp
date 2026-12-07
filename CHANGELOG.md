@@ -2,6 +2,62 @@
 
 All notable changes to rpgp will be documented in this file.
 
+## [0.22.0](https://github.com/rpgp/rpgp/compare/v0.21.1..0.22.0) - 2026-12-07
+
+### ⛰️  Features
+
+- Add convenience method to create an ExpirationDuration from days - ([496c060](https://github.com/rpgp/rpgp/commit/496c0605d3dac1edbd32aafe08216030b2110f9e))
+
+### 🐛 Bug Fixes
+
+- *(armor)* Include the decoded data in the CRC24 check ([#911](https://github.com/rpgp/rpgp/issues/911)) - ([cc183b7](https://github.com/rpgp/rpgp/commit/cc183b7d4f02f3c45efc3dc62b59b518450f286c))
+- [**breaking**] Make aead nonce/iv size handling more robust ([#891](https://github.com/rpgp/rpgp/issues/891)) - ([a7227df](https://github.com/rpgp/rpgp/commit/a7227dfe7264b1b7b628f869e1432089b9181442))
+- Calculate correct packet length when creating anonymous v6 PKESK - ([1a5788b](https://github.com/rpgp/rpgp/commit/1a5788b91726200e1c4ccd697430e59426c82be2))
+- [**breaking**] Add error handling for reader error states ([#893](https://github.com/rpgp/rpgp/issues/893)) - ([114d457](https://github.com/rpgp/rpgp/commit/114d457ec6418c800e56eaad2919929fe67ab7ce))
+- Ignore whitespace in base64 armor data - ([d60ddec](https://github.com/rpgp/rpgp/commit/d60ddecf136fe4c7dcd7e8bad8f8593e36142d65))
+- Unlocking of MalleableCFB; and LegacyCFB for key sizes != 128 - ([5d431d5](https://github.com/rpgp/rpgp/commit/5d431d5dc865cb84b3b73490de08ad96f3d2f37b))
+- [**breaking**] Prefer the last expiration time subpacket if there are more than one - ([461c60c](https://github.com/rpgp/rpgp/commit/461c60cbac5aa969ffe23d340915115f2a073472))
+- Reject all-zero X25519 shared secrets when encrypting ([#936](https://github.com/rpgp/rpgp/issues/936)) - ([57595fd](https://github.com/rpgp/rpgp/commit/57595fde4a05ea214c45d5becadb8cd15e690607))
+- Require a primary key self-signature in SignedKeyDetails::verify_bindings - ([d5c29df](https://github.com/rpgp/rpgp/commit/d5c29df06c03376e39e976d93c7085ef2c6574cb))
+- Keep signatures paired with their hashes in SignatureManyReader ([#937](https://github.com/rpgp/rpgp/issues/937)) - ([c4814c9](https://github.com/rpgp/rpgp/commit/c4814c936093ecdbe47f54a8f396ff551c67c979))
+- Parse armor headers and cleartext bodies in linear time - ([2cf9b36](https://github.com/rpgp/rpgp/commit/2cf9b36176369e2979085a3c03ca5b77094a0eb4))
+- Fix "preferred key server" subpacket length calculation - ([5946f7b](https://github.com/rpgp/rpgp/commit/5946f7bcf51109d8ce2535049fb0389b248c49d1))
+- Return an error for RSA secret keys whose primes are invalid - ([fe7ee51](https://github.com/rpgp/rpgp/commit/fe7ee51ccc128c9ea1a1947e5ec5dd44a3263297))
+- Extend the length of Key Flags subpacket when flags are set - ([7937905](https://github.com/rpgp/rpgp/commit/79379050776ed6466d4e5f65673fcea04c598e65))
+
+### 🚜 Refactor
+
+- [**breaking**] Box decompressor in CompressedDataReader to limit enum size - ([000e16c](https://github.com/rpgp/rpgp/commit/000e16ccd93caeccb6afe70028e9985820c8a5a7))
+- Simplify is_base64_token - ([e47cc71](https://github.com/rpgp/rpgp/commit/e47cc712a91e2f372517be4813fa3431297c8015))
+
+### 📚 Documentation
+
+- Add security contact email ([#922](https://github.com/rpgp/rpgp/issues/922)) - ([c8e86d6](https://github.com/rpgp/rpgp/commit/c8e86d678d3afc0353a4a728241570682f807121))
+- Document verify_bindings(); adjustments to backsig checks - ([e333c03](https://github.com/rpgp/rpgp/commit/e333c03164389f68198277e2b55003e6379ea222))
+
+### 🧪 Testing
+
+- Split test_parse_dump between parse errors and verify errors - ([0a98f84](https://github.com/rpgp/rpgp/commit/0a98f845efdb9bb55ca5a57e29d3464e90dae13d))
+
+### ⚙️ Miscellaneous Tasks
+
+- *(clippy)* Fix ordering - ([950136c](https://github.com/rpgp/rpgp/commit/950136c53a6d88a5c0c8dd69ef1293df729e445e))
+- *(dependabot)* Setup dependency cooldown - ([db274dd](https://github.com/rpgp/rpgp/commit/db274dd432c60b5580a525609678493ff3389c6b))
+- Fewer iterations for mdc_test_checked_first/mdc_test_streaming - ([d9283e1](https://github.com/rpgp/rpgp/commit/d9283e19b54eea7aed52587aea560463d5379110))
+- Update nightly Rust - ([565fb68](https://github.com/rpgp/rpgp/commit/565fb685c6c9ad4b3d56e932432396e686463f94))
+- Fix cargo::redundant_homepage warning - ([4ffcd95](https://github.com/rpgp/rpgp/commit/4ffcd95863b32d0bcf17d92f66293019fdace3cd))
+- Add Rust cache - ([d3e2402](https://github.com/rpgp/rpgp/commit/d3e2402a246e8e20e607dbe642570ba97accb2e4))
+- Update flate2 dependency, adjust quine test expectation - ([5681a18](https://github.com/rpgp/rpgp/commit/5681a18886f882d7f5447d5692e6c3d3432ef30a))
+- Ignore RUSTSEC-2026-0620 for now ([#923](https://github.com/rpgp/rpgp/issues/923)) - ([87d551c](https://github.com/rpgp/rpgp/commit/87d551c26d239007175325fe80edfd41478e7a1d))
+- Update to 2024 edition ([#920](https://github.com/rpgp/rpgp/issues/920)) - ([446c2f6](https://github.com/rpgp/rpgp/commit/446c2f6d3f33a9c5dc938d6753f53dda458e3025))
+- Check for non-ASCII and control characters in the source code - ([629f200](https://github.com/rpgp/rpgp/commit/629f2000f0cdfcea9c5578e10999ac57731103f9))
+- Setup zizmor - ([1ef8b57](https://github.com/rpgp/rpgp/commit/1ef8b57e4db4288176661406d5d6625e688e5706))
+
+### Api
+
+- Mark {Timestamp,Duration}::{as_secs,from_secs} as const ([#894](https://github.com/rpgp/rpgp/issues/894)) - ([52750e6](https://github.com/rpgp/rpgp/commit/52750e6f5ca849485c368e0a4acf9a189e9a558f))
+- [**breaking**] Separate type for expiration duration - ([45e2b68](https://github.com/rpgp/rpgp/commit/45e2b6850133d3f9a650784ea601d049c7dc901e))
+
 ## [0.21.1](https://github.com/rpgp/rpgp/compare/v0.21.0..0.21.1) - 2026-11-11
 
 ### 🐛 Bug Fixes
