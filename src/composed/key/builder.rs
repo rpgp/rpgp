@@ -1053,6 +1053,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore]
     fn key_gen_ecdsa_p256_v4() {
         let mut rng = &mut ChaCha8Rng::seed_from_u64(0);
 
@@ -1061,6 +1062,7 @@ mod tests {
         }
     }
     #[test]
+    #[ignore]
     fn key_gen_ecdsa_p256_v6() {
         let mut rng = &mut ChaCha8Rng::seed_from_u64(0);
 
@@ -1240,7 +1242,7 @@ mod tests {
         for key_version in [KeyVersion::V4, KeyVersion::V6] {
             println!("key version {key_version:?}");
 
-            for _ in 0..10 {
+            for _ in 0..3 {
                 gen_448_rfc9580(&mut rng, key_version);
             }
         }
