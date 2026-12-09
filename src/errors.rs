@@ -144,6 +144,8 @@ pub enum Error {
     SigningError {
         source: ed448_goldilocks::SigningError,
     },
+    #[snafu(display("Malformed MPI"))]
+    MalformedMPI,
 }
 
 impl From<crate::crypto::hash::Error> for Error {

@@ -1,6 +1,10 @@
 use std::io::{self, BufRead};
 
-use crate::{errors::Result, ser::Serialize, types::Mpi};
+use crate::{
+    errors::Result,
+    ser::Serialize,
+    types::{KeyVersion, Mpi},
+};
 
 /// Raw Elgamal public key material
 #[derive(Debug, PartialEq, Eq, Clone)]
@@ -18,13 +22,19 @@ impl ElgamalPublicParams {
         self.encrypt_only
     }
 
-    pub fn try_from_reader<B: BufRead>(mut i: B, encrypt_only: bool) -> Result<Self> {
+    pub fn try_from_reader<B: BufRead>(
+        mut i: B,
+        encrypt_only: bool,
+        version: KeyVersion,
+    ) -> Result<Self> {
+        let strict = version == KeyVersion::V6;
+
         // MPI of Elgamal prime p
-        let p = Mpi::try_from_reader(&mut i)?;
+        let p = Mpi::try_from_reader(&mut i, strict)?;
         // MPI of Elgamal group generator g
-        let g = Mpi::try_from_reader(&mut i)?;
+        let g = Mpi::try_from_reader(&mut i, strict)?;
         // MPI of Elgamal public key value y (= g**x mod p where x is secret)
-        let y = Mpi::try_from_reader(&mut i)?;
+        let y = Mpi::try_from_reader(&mut i, strict)?;
 
         let params = ElgamalPublicParams {
             p,
@@ -74,7 +84,7 @@ mod tests {
         fn params_roundtrip(params: ElgamalPublicParams) {
             let mut buf = Vec::new();
             params.to_writer(&mut buf)?;
-            let new_params = ElgamalPublicParams::try_from_reader(&mut &buf[..], false)?;
+            let new_params = ElgamalPublicParams::try_from_reader(&mut &buf[..], false, KeyVersion::V4)?;
             prop_assert_eq!(params, new_params);
         }
     }

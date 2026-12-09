@@ -5,7 +5,7 @@ use dsa::BoxedUint;
 use crate::{
     errors::{Result, ensure},
     ser::Serialize,
-    types::Mpi,
+    types::{KeyVersion, Mpi},
 };
 
 /// Raw DSA public key material
@@ -30,11 +30,13 @@ impl DsaPublicParams {
     // FIPS length is enforced.
     const MIN_N_BITS: u32 = 160;
 
-    pub fn try_from_reader<B: BufRead>(mut i: B) -> Result<Self> {
-        let p = Mpi::try_from_reader(&mut i)?;
-        let q = Mpi::try_from_reader(&mut i)?;
-        let g = Mpi::try_from_reader(&mut i)?;
-        let y = Mpi::try_from_reader(&mut i)?;
+    pub fn try_from_reader<B: BufRead>(mut i: B, version: KeyVersion) -> Result<Self> {
+        let strict = version == KeyVersion::V6;
+
+        let p = Mpi::try_from_reader(&mut i, strict)?;
+        let q = Mpi::try_from_reader(&mut i, strict)?;
+        let g = Mpi::try_from_reader(&mut i, strict)?;
+        let y = Mpi::try_from_reader(&mut i, strict)?;
 
         // Cap the lengths of these Mpis to avoid inputs that could cause (slightly)
         // expensive calculations.
@@ -146,7 +148,7 @@ mod tests {
         fn params_roundtrip(params: DsaPublicParams) {
             let mut buf = Vec::new();
             params.to_writer(&mut buf)?;
-            let new_params = DsaPublicParams::try_from_reader(&mut &buf[..])?;
+            let new_params = DsaPublicParams::try_from_reader(&mut &buf[..], KeyVersion::V4)?;
             prop_assert_eq!(params, new_params);
         }
     }
