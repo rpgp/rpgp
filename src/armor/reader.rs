@@ -20,6 +20,11 @@ use crate::{
     ser::Serialize,
 };
 
+/// Maximum length of an armor header or footer, excluding the text before the header.
+// `read_from_buf` parses the whole span again after every read, so its time grows with the square
+// of this length.
+const MAX_HEADER_FOOTER_LEN: usize = 64 * 1024;
+
 /// Armor block types.
 ///
 /// Both OpenPGP (RFC 9580) and OpenSSL PEM armor types are included.
@@ -318,6 +323,7 @@ pub fn header_parser(i: &[u8]) -> IResult<&[u8], (BlockType, Headers, bool)> {
     Ok((i, (typ, headers, has_leading_data)))
 }
 
+/// Parse an optional CRC24 checksum line and a footer line
 fn footer_parser(i: &[u8]) -> IResult<&[u8], (Option<u64>, BlockType)> {
     let (i, checksum) = map_res(
         alt((
@@ -528,7 +534,7 @@ impl<R: BufRead> Dearmor<R> {
     }
 
     fn read_header_internal(b: &mut R, limit: usize) -> Result<(BlockType, Headers, bool)> {
-        let (typ, headers, leading) = read_from_buf(b, "armor header", limit, header_parser)?;
+        let (typ, headers, leading) = read_header_from_buf(b, "armor header", limit)?;
         Ok((typ, headers, leading))
     }
 
@@ -552,8 +558,8 @@ impl<R: BufRead> Dearmor<R> {
     }
 
     fn read_footer(&mut self, mut b: BufReader<R>) -> Result<()> {
-        let (checksum, footer_typ) =
-            read_from_buf(&mut b, "armor footer", self.max_buffer_limit, footer_parser)?;
+        let limit = self.max_buffer_limit.min(MAX_HEADER_FOOTER_LEN);
+        let (checksum, footer_typ) = read_from_buf(&mut b, "armor footer", limit, footer_parser)?;
         if let Some(ref header_typ) = self.typ
             && header_typ != &footer_typ
         {
@@ -648,6 +654,65 @@ impl<R: BufRead> Read for Dearmor<R> {
             }
         }
     }
+}
+
+/// Reads an armor header, and returns whether text preceded it.
+pub(crate) fn read_header_from_buf<B: BufRead>(
+    b: &mut B,
+    ctx: &str,
+    limit: usize,
+) -> Result<(BlockType, Headers, bool)> {
+    // The text before the header has no length limit, so it is skipped without buffering.
+    let (skipped, dashes) = skip_leading_data(b)?;
+    let mut b = dashes.chain(b);
+    let limit = limit.min(MAX_HEADER_FOOTER_LEN);
+    let (typ, headers, has_leading_data) = read_from_buf(&mut b, ctx, limit, header_parser)?;
+
+    Ok((typ, headers, skipped > 0 || has_leading_data))
+}
+
+/// Consumes the input before the first `-----`.
+///
+/// Returns the number of bytes skipped, and the dashes of the `-----` consumed after them.
+fn skip_leading_data<B: BufRead>(b: &mut B) -> io::Result<(usize, &'static [u8])> {
+    const SEP: &[u8] = b"-----";
+
+    let mut skipped = 0;
+    // The consumed input ends with this many dashes, fewer than in `SEP`.
+    let mut dashes = 0;
+    loop {
+        let buf = b.fill_buf()?;
+        let run = buf.iter().take_while(|&&c| c == b'-').count();
+        if buf.is_empty() || dashes + run >= SEP.len() {
+            break;
+        }
+        if run == buf.len() {
+            dashes += run;
+            b.consume(run);
+            continue;
+        }
+
+        skipped += dashes;
+        if let Some(pos) = memchr::memmem::find(buf, SEP) {
+            // Move the reader to the start of SEP, but don't consume any of it.
+            skipped += pos;
+            dashes = 0;
+            b.consume(pos);
+            break;
+        }
+
+        // Consume and count dashes backwards, from the end of buf.
+        // There can only be fewer than SEP.len() dashes, or we would have exited the loop above.
+        let len = buf.len();
+        dashes = buf.iter().rev().take_while(|&&c| c == b'-').count();
+        skipped += len - dashes;
+        b.consume(len);
+    }
+
+    // `dashes` can never exceed SEP.len()
+    debug_assert!(dashes <= SEP.len());
+
+    Ok((skipped, SEP.get(..dashes).unwrap_or_default()))
 }
 
 pub(crate) fn read_from_buf<B: BufRead, T, P>(
@@ -1117,6 +1182,59 @@ RrvW21RoMfltDA==
                 calculated_crc: 0xe865bb,
             }
         );
+    }
+
+    #[test]
+    fn test_dearmor_leading_text_split_across_reads() {
+        let block = "-----BEGIN PGP MESSAGE-----\n\naGVsbG8gd29ybGQ=\n-----END PGP MESSAGE-----\n";
+        for (prefix, has_leading_data) in [("", false), ("x-\n--y----z\n", true)] {
+            let c = format!("{prefix}{block}");
+            for cap in 1..c.len() {
+                let reader = || std::io::BufReader::with_capacity(cap, c.as_bytes());
+
+                let (typ, _, leading, _) = Dearmor::new(reader()).read_only_header().unwrap();
+                assert_eq!((typ, leading), (BlockType::Message, has_leading_data));
+
+                let mut bytes = Vec::new();
+                Dearmor::new(reader()).read_to_end(&mut bytes).unwrap();
+                assert_eq!(bytes, b"hello world");
+            }
+        }
+    }
+
+    #[test]
+    fn test_dearmor_leading_text_beyond_limit() {
+        let c = format!(
+            "{}\n-----BEGIN PGP MESSAGE-----\n\naGVsbG8gd29ybGQ=\n-----END PGP MESSAGE-----\n",
+            "a".repeat(64 * 1024)
+        );
+        let opt = DearmorOptions::default().set_limit(1024);
+        let mut dearmor = Dearmor::with_options(std::io::BufReader::new(c.as_bytes()), opt);
+
+        let mut bytes = Vec::new();
+        dearmor.read_to_end(&mut bytes).unwrap();
+        assert_eq!(bytes, b"hello world");
+    }
+
+    #[test]
+    fn test_dearmor_rejects_long_header() {
+        let c = format!(
+            "-----BEGIN PGP MESSAGE-----\n{}\naGVsbG8gd29ybGQ=\n-----END PGP MESSAGE-----\n",
+            " ".repeat(2 * MAX_HEADER_FOOTER_LEN)
+        );
+        let mut dearmor = Dearmor::new(std::io::BufReader::new(c.as_bytes()));
+
+        assert!(dearmor.read_to_end(&mut Vec::new()).is_err());
+    }
+
+    #[test]
+    fn test_dearmor_rejects_long_footer() {
+        let c = format!(
+            "-----BEGIN PGP MESSAGE-----\n\nyA{}-----END PGP MESSAGE-----\n",
+            "=".repeat(2 * MAX_HEADER_FOOTER_LEN)
+        );
+
+        assert!(parse_raw(&c).is_err());
     }
 
     #[test]
