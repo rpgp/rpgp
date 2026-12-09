@@ -666,56 +666,73 @@ pub(crate) fn read_header_from_buf<B: BufRead>(
     limit: usize,
 ) -> Result<(BlockType, Headers, bool)> {
     // The text before the header has no length limit, so it is skipped without buffering.
-    let (skipped, dashes) = skip_leading_data(b)?;
-    let mut b = dashes.chain(b);
+    let (skipped, header_start) = skip_leading_data(b)?;
+    let mut b = header_start.chain(b);
     let limit = limit.min(MAX_HEADER_FOOTER_LEN);
     let (typ, headers, has_leading_data) = read_from_buf(&mut b, ctx, limit, header_parser)?;
 
     Ok((typ, headers, skipped > 0 || has_leading_data))
 }
 
-/// Consumes the input before the first `-----`.
+/// Consumes the input before the first line starting with `-----BEGIN `.
 ///
-/// Returns the number of bytes skipped, and the dashes of the `-----` consumed after them.
+/// Returns the number of bytes skipped and the consumed start of the header line.
 fn skip_leading_data<B: BufRead>(b: &mut B) -> io::Result<(usize, &'static [u8])> {
-    const SEP: &[u8] = b"-----";
+    // GnuPG only accepts a header at the start of a line. Finding the same header keeps the two
+    // from decoding different messages from one input.
+    const BEGIN: &[u8] = b"-----BEGIN ";
 
     let mut skipped = 0;
-    // The consumed input ends with this many dashes, fewer than in `SEP`.
-    let mut dashes = 0;
+    // How much of `BEGIN` the current line starts with, or `None` once the line differs from it.
+    let mut matched_len = Some(0);
     loop {
         let buf = b.fill_buf()?;
-        let run = buf.iter().take_while(|&&c| c == b'-').count();
-        if buf.is_empty() || dashes + run >= SEP.len() {
+        if buf.is_empty() {
             break;
         }
-        if run == buf.len() {
-            dashes += run;
-            b.consume(run);
+
+        let Some(len) = matched_len else {
+            // We're in a line that doesn't match, we want to skip it
+            match memchr::memchr(b'\n', buf) {
+                Some(pos) => {
+                    // Proceed to the start of the next line
+                    skipped += pos + 1;
+                    matched_len = Some(0);
+                    b.consume(pos + 1);
+                }
+                None => {
+                    // Haven't found next line yet, continue to skip this line
+                    let len = buf.len();
+                    skipped += len;
+                    b.consume(len);
+                }
+            }
             continue;
-        }
+        };
 
-        skipped += dashes;
-        if let Some(pos) = memchr::memmem::find(buf, SEP) {
-            // Move the reader to the start of SEP, but don't consume any of it.
-            skipped += pos;
-            dashes = 0;
-            b.consume(pos);
+        let rest = BEGIN.get(len..).unwrap_or_default();
+        let n = buf
+            .iter()
+            .zip(rest)
+            .take_while(|(got, want)| got == want)
+            .count();
+        if n == rest.len() {
+            // We've matched all of `BEGIN` and can return
             break;
         }
-
-        // Consume and count dashes backwards, from the end of buf.
-        // There can only be fewer than SEP.len() dashes, or we would have exited the loop above.
-        let len = buf.len();
-        dashes = buf.iter().rev().take_while(|&&c| c == b'-').count();
-        skipped += len - dashes;
-        b.consume(len);
+        if n == buf.len() {
+            // All of `buf` matched `BEGIN`, we can continue to match in the next loop round
+            matched_len = Some(len + n);
+            b.consume(n);
+        } else {
+            // Part of `buf` didn't match `BEGIN`, we want to skip the rest of this line
+            skipped += len;
+            matched_len = None;
+        }
     }
 
-    // `dashes` can never exceed SEP.len()
-    debug_assert!(dashes <= SEP.len());
-
-    Ok((skipped, SEP.get(..dashes).unwrap_or_default()))
+    let len = matched_len.unwrap_or_default();
+    Ok((skipped, BEGIN.get(..len).unwrap_or_default()))
 }
 
 pub(crate) fn read_from_buf<B: BufRead, T, P>(
@@ -1188,6 +1205,22 @@ RrvW21RoMfltDA==
     }
 
     #[test]
+    fn test_dearmor_leading_text_many_dashes() {
+        let block = "foo\n-----------------------\nbar\n-----BEGIN PGP MESSAGE-----\n\naGVsbG8gd29ybGQ=\n-----END PGP MESSAGE-----\n";
+
+        for cap in 1..block.len() {
+            let reader = || std::io::BufReader::with_capacity(cap, block.as_bytes());
+
+            let (typ, _, _, _) = Dearmor::new(reader()).read_only_header().unwrap();
+            assert_eq!((typ,), (BlockType::Message,));
+
+            let mut bytes = Vec::new();
+            Dearmor::new(reader()).read_to_end(&mut bytes).unwrap();
+            assert_eq!(bytes, b"hello world");
+        }
+    }
+
+    #[test]
     fn test_dearmor_leading_text_split_across_reads() {
         let block = "-----BEGIN PGP MESSAGE-----\n\naGVsbG8gd29ybGQ=\n-----END PGP MESSAGE-----\n";
         for (prefix, has_leading_data) in [("", false), ("x-\n--y----z\n", true)] {
@@ -1216,6 +1249,23 @@ RrvW21RoMfltDA==
             dearmor.read_to_end(&mut bytes).unwrap();
             assert_eq!(bytes, b"hello world");
             assert_eq!(dearmor.headers, headers);
+        }
+    }
+
+    #[test]
+    fn test_dearmor_header_only_at_line_start() {
+        let c = "junk -----BEGIN PGP MESSAGE-----\n\naGVsbG8gd29ybGQ=\n-----END PGP MESSAGE-----\n\
+                 -----BEGI\n\
+                 -----BEGIN PGP MESSAGE-----\n\nb3RoZXI=\n-----END PGP MESSAGE-----\n";
+        for cap in 1..c.len() {
+            let reader = || std::io::BufReader::with_capacity(cap, c.as_bytes());
+
+            let (_, _, leading, _) = Dearmor::new(reader()).read_only_header().unwrap();
+            assert!(leading);
+
+            let mut bytes = Vec::new();
+            Dearmor::new(reader()).read_to_end(&mut bytes).unwrap();
+            assert_eq!(bytes, b"other");
         }
     }
 
