@@ -3,6 +3,8 @@ use std::{
     path::Path,
 };
 
+use log::warn;
+
 use super::{
     DebugBufRead, MessageReader, PacketBodyReader,
     reader::{CompressedDataReader, LiteralDataReader, SignatureManyReader},
@@ -204,8 +206,10 @@ impl<'a> MessageParser<'a> {
         let mut esks = Vec::new();
 
         if tag == Tag::SymKeyEncryptedSessionKey || tag == Tag::PublicKeyEncryptedSessionKey {
-            let esk = Esk::try_from_reader(&mut packet)?;
-            esks.push(esk);
+            match Esk::try_from_reader(&mut packet) {
+                Ok(esk) => esks.push(esk),
+                Err(e) => warn!("Failed to parse {tag:?}: {e:?}"),
+            }
         } else {
             // this message consists of just a bare encryption container
             let edata = Edata::try_from_reader(packet)?;
