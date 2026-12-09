@@ -8,7 +8,7 @@ use nom::{
     branch::alt,
     bytes::streaming::{tag, take, take_until},
     character::streaming::{digit1, line_ending, not_line_ending, space0},
-    combinator::{complete, map, map_res, opt, success, value},
+    combinator::{complete, map, map_res, opt, peek, success, value},
     error::ErrorKind,
     multi::many0,
     sequence::{delimited, pair, preceded, terminated},
@@ -316,6 +316,9 @@ pub fn header_parser(i: &[u8]) -> IResult<&[u8], (BlockType, Headers, bool)> {
     // "An Armor Header Line, appropriate for the type of data" (returned as 'typ')
     // "Armor Headers" ('headers')
     let (i, (typ, headers)) = armor_header(i)?;
+
+    // `armor_header` stops at a header line cut off by the end of the input, so ask for the rest.
+    peek(not_line_ending).parse(i)?;
 
     // "A blank (zero length or containing only whitespace) line"
     let (i, _) = pair(space0, line_ending).parse(i)?;
@@ -1199,6 +1202,20 @@ RrvW21RoMfltDA==
                 Dearmor::new(reader()).read_to_end(&mut bytes).unwrap();
                 assert_eq!(bytes, b"hello world");
             }
+        }
+    }
+
+    #[test]
+    fn test_dearmor_header_line_split_across_reads() {
+        let c = "-----BEGIN PGP MESSAGE-----\nVersion: 1.0\n\naGVsbG8gd29ybGQ=\n-----END PGP MESSAGE-----\n";
+        let headers = BTreeMap::from([("Version".to_string(), vec!["1.0".to_string()])]);
+        for cap in 1..c.len() {
+            let mut dearmor = Dearmor::new(std::io::BufReader::with_capacity(cap, c.as_bytes()));
+
+            let mut bytes = Vec::new();
+            dearmor.read_to_end(&mut bytes).unwrap();
+            assert_eq!(bytes, b"hello world");
+            assert_eq!(dearmor.headers, headers);
         }
     }
 
