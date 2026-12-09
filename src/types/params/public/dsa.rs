@@ -1,5 +1,8 @@
 use std::io::{self, BufRead};
 
+use num_bigint::{BigUint, prime::probably_prime};
+use num_traits::One;
+
 use crate::{
     errors::{Result, ensure},
     ser::Serialize,
@@ -24,6 +27,9 @@ impl DsaPublicParams {
     // However, some OpenPGP keys with 4096 seem to exist in practice, so we allow those.
     const MAX_L_BITS: usize = 4096;
     const MAX_N_BITS: usize = 256;
+    // Keys in the wild also use N between the FIPS lengths 160, 224 and 256, so only the smallest
+    // FIPS length is enforced.
+    const MIN_N_BITS: usize = 160;
 
     pub fn try_from_reader<B: BufRead>(mut i: B) -> Result<Self> {
         let p = Mpi::try_from_reader(&mut i)?;
@@ -55,6 +61,21 @@ impl DsaPublicParams {
 
     pub(crate) fn try_from_mpi(p: Mpi, q: Mpi, g: Mpi, y: Mpi) -> Result<Self> {
         let components = dsa::Components::from_components(p.into(), q.into(), g.into())?;
+        let (p, q, g) = (components.p(), components.q(), components.g());
+
+        // A short or composite `q`, or a `g` whose order is not `q`, lets anyone forge signatures.
+        ensure!(
+            q.bits() >= Self::MIN_N_BITS,
+            "q is too short ({} bits)",
+            q.bits()
+        );
+        ensure!(probably_prime(q, 20), "q is not prime");
+        let one = BigUint::one();
+        ensure!(
+            g > &one && g < p && g.modpow(q, p) == one,
+            "g does not generate a subgroup of order q"
+        );
+
         let key = dsa::VerifyingKey::from_components(components, y.into())?;
 
         Ok(DsaPublicParams { key })
@@ -126,5 +147,51 @@ mod tests {
             let new_params = DsaPublicParams::try_from_reader(&mut &buf[..])?;
             prop_assert_eq!(params, new_params);
         }
+    }
+
+    /// Parses a hex string into an [`Mpi`].
+    fn mpi(hex: &str) -> Mpi {
+        Mpi::from_slice(&hex::decode(hex).unwrap())
+    }
+
+    #[test]
+    fn test_try_from_mpi_rejects_g_of_one() {
+        let p = mpi(concat!(
+            "86F5CA03DCFEB225063FF830A0C769B9DD9D6153AD91D7CE27F787C43278B447",
+            "E6533B86B18BED6E8A48B784A14C252C5BE0DBF60B86D6385BD2F12FB763ED88",
+            "73ABFD3F5BA2E0A8C0A59082EAC056935E529DAF7C610467899C77ADEDFC846C",
+            "881870B7B19B2B58F9BE0521A17002E3BDD6B86685EE90B3D9A1B02B782B1779",
+        ));
+        let q = mpi("996F967F6C8E388D9E28D01E205FBA957A5698B1");
+        let g = mpi(concat!(
+            "07B0F92546150B62514BB771E2A0C0CE387F03BDA6C56B505209FF25FD3C133D",
+            "89BBCD97E904E09114D9A7DEFDEADFC9078EA544D2E401AEECC40BB9FBBF78FD",
+            "87995A10A1C27CB7789B594BA7EFB5C4326A9FE59A070E136DB77175464ADCA4",
+            "17BE5DCE2F40D10A46A3A3943F26AB7FD9C0398FF8C76EE0A56826A8A88F1DBD",
+        ));
+        let y = mpi(concat!(
+            "5DF5E01DED31D0297E274E1691C192FE5868FEF9E19A84776454B100CF16F653",
+            "92195A38B90523E2542EE61871C0440CB87C322FC4B4D2EC5E1E7EC766E1BE8D",
+            "4CE935437DC11C3C8FD426338933EBFE739CB3465F4D3668C5E473508253B1E6",
+            "82F65CBDC4FAE93C2EA212390E54905A86E2223170B44EAA7DA5DD9FFCFB7F3B",
+        ));
+
+        assert!(DsaPublicParams::try_from_mpi(p.clone(), q.clone(), g, y.clone()).is_ok());
+        assert!(DsaPublicParams::try_from_mpi(p, q, mpi("01"), y).is_err());
+    }
+
+    #[test]
+    fn test_try_from_mpi_rejects_short_q() {
+        let params = DsaPublicParams::try_from_mpi(mpi("07"), mpi("03"), mpi("02"), mpi("02"));
+
+        assert!(params.is_err());
+    }
+
+    #[test]
+    fn test_try_from_mpi_rejects_composite_q() {
+        let q = mpi("8000000000000000000000000000000000000000");
+        let params = DsaPublicParams::try_from_mpi(mpi("07"), q, mpi("06"), mpi("06"));
+
+        assert!(params.is_err());
     }
 }
