@@ -15,7 +15,7 @@
 use std::ops::Deref;
 
 use rand::{CryptoRng, Rng};
-use signature::{Signer as _, Verifier};
+use signature::Signer as _;
 use zeroize::{ZeroizeOnDrop, Zeroizing};
 
 use crate::{
@@ -187,16 +187,34 @@ pub fn verify(
 
     let sig = sig_bytes.try_into()?;
 
-    Ok(key.verify(hashed, &sig)?)
+    Ok(key.verify_strict(hashed, &sig)?)
 }
 
 #[cfg(test)]
 mod tests {
+    use curve25519_dalek::{
+        Scalar, constants::ED25519_BASEPOINT_POINT, edwards::EdwardsPoint, traits::Identity,
+    };
     use proptest::prelude::*;
+
+    use super::*;
 
     prop_compose! {
         pub fn key_gen()(bytes: [u8; 32]) -> ed25519_dalek::SigningKey {
             ed25519_dalek::SigningKey::from_bytes(&bytes)
+        }
+    }
+
+    #[test]
+    fn test_verify_rejects_identity_key() {
+        let identity = EdwardsPoint::identity().compress();
+        let key = ed25519_dalek::VerifyingKey::from_bytes(identity.as_bytes()).unwrap();
+        let s = Scalar::from(12345678901234567890u64);
+        let mut sig = (ED25519_BASEPOINT_POINT * s).compress().to_bytes().to_vec();
+        sig.extend_from_slice(s.as_bytes());
+
+        for hashed in [[0u8; 32], [0xAB; 32]] {
+            assert!(verify(&key, HashAlgorithm::Sha256, &hashed, &sig).is_err());
         }
     }
 }
