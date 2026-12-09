@@ -528,6 +528,22 @@ mod tests {
     }
 
     #[test]
+    fn test_cleartext_hash_header_split_across_reads() {
+        let data = std::fs::read_to_string("./tests/unit-tests/cleartext-msg-01.asc").unwrap();
+        for cap in 1..data.len() {
+            let reader = std::io::BufReader::with_capacity(cap, data.as_bytes());
+            let (msg, _) =
+                CleartextSignedMessage::from_armor_buf(reader, DearmorOptions::default()).unwrap();
+
+            assert_eq!(
+                msg.signed_text(),
+                "From the grocery store we need:\r\n\r\n- tofu\r\n- vegetables\r\n- noodles\r\n\r\n"
+            );
+            assert_eq!(msg.signatures().len(), 1);
+        }
+    }
+
+    #[test]
     fn test_cleartext_interop_testsuite_1_any() {
         let _ = pretty_env_logger::try_init();
 
