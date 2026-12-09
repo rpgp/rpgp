@@ -8,7 +8,7 @@ use crate::{
     errors::{Result, ensure_eq, format_err},
     parsing_reader::BufReadParsing,
     ser::Serialize,
-    types::Mpi,
+    types::{KeyVersion, Mpi},
 };
 
 /// Raw EdDSA public key material
@@ -29,7 +29,13 @@ pub enum EddsaLegacyPublicParams {
 
 impl EddsaLegacyPublicParams {
     /// <https://www.rfc-editor.org/rfc/rfc9580.html#name-algorithm-specific-part-for-ed>
-    pub fn try_from_reader<B: BufRead>(mut i: B, len: Option<usize>) -> Result<Self> {
+    pub fn try_from_reader<B: BufRead>(
+        mut i: B,
+        len: Option<usize>,
+        version: KeyVersion,
+    ) -> Result<Self> {
+        let strict = version == KeyVersion::V6;
+
         // a one-octet size of the following field
         let curve_len = i.read_u8()?;
         // octets representing a curve OID
@@ -39,7 +45,7 @@ impl EddsaLegacyPublicParams {
         // MPI of an EC point representing a public key
         match curve {
             ECCCurve::Ed25519Legacy => {
-                let q = Mpi::try_from_reader(&mut i)?;
+                let q = Mpi::try_from_reader(&mut i, strict)?;
                 ensure_eq!(q.len(), 33, "invalid Q (len)");
                 let (&prefix, public) = q
                     .as_ref()
@@ -55,7 +61,7 @@ impl EddsaLegacyPublicParams {
                     i.take_bytes(pub_len)?.freeze()
                 } else {
                     // Read as Mpi, not to consume the secret parameters in secret key packets
-                    let p = Mpi::try_from_reader(&mut i)?;
+                    let p = Mpi::try_from_reader(&mut i, strict)?;
                     Bytes::from(p.to_bytes()?)
                 };
 
@@ -145,7 +151,7 @@ pub(super) mod tests {
         fn params_roundtrip(params: EddsaLegacyPublicParams) {
             let mut buf = Vec::new();
             params.to_writer(&mut buf)?;
-            let new_params = EddsaLegacyPublicParams::try_from_reader(&mut &buf[..], None)?;
+            let new_params = EddsaLegacyPublicParams::try_from_reader(&mut &buf[..], None, KeyVersion::V4)?;
             prop_assert_eq!(params, new_params);
         }
     }
