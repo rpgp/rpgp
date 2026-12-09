@@ -1,24 +1,21 @@
 use std::{io::BufRead, str};
 
 use log::{debug, warn};
-use smallvec::SmallVec;
 
-use super::{KeyFlags, Signature, SignatureType, SignatureVersion};
+use super::{
+    KeyFlags, KeyServerPreferences, PreferredAeadAlgorithms, PreferredCompressionAlgorithms,
+    PreferredEncryptionModes, PreferredHashAlgorithms, PreferredSymmetricAlgorithms,
+    RevocationReason, Signature, SignatureTarget, SignatureType, SignatureVersion,
+};
 use crate::{
-    crypto::{
-        aead::AeadAlgorithm, hash::HashAlgorithm, public_key::PublicKeyAlgorithm,
-        sym::SymmetricKeyAlgorithm,
-    },
+    crypto::{hash::HashAlgorithm, public_key::PublicKeyAlgorithm},
     errors::{Result, bail, ensure, ensure_eq, format_err, unsupported_err},
-    packet::{
-        Notation, PacketHeader, RevocationCode, Subpacket, SubpacketData, SubpacketLength,
-        SubpacketType,
-    },
+    packet::{Notation, PacketHeader, Subpacket, SubpacketData, SubpacketLength, SubpacketType},
     parsing_reader::BufReadParsing,
     ser::Serialize,
     types::{
-        CompressionAlgorithm, ExpirationDuration, Fingerprint, KeyId, KeyVersion, Mpi,
-        PacketHeaderVersion, PacketLength, RevocationKey, SignatureBytes, Tag,
+        ExpirationDuration, Fingerprint, KeyId, KeyVersion, Mpi, PacketHeaderVersion, PacketLength,
+        RevocationKey, SignatureBytes, Tag,
     },
 };
 
@@ -451,52 +448,36 @@ fn key_expiration<B: BufRead>(i: B) -> Result<SubpacketData> {
 
 /// Parse a Preferred Symmetric Ciphers for v1 SEIPD subpacket
 /// Ref: https://www.rfc-editor.org/rfc/rfc9580.html#preferred-v1-seipd
-fn pref_sym_alg<B: BufRead>(mut i: B) -> Result<SubpacketData> {
-    let mut list = SmallVec::<[SymmetricKeyAlgorithm; 8]>::new();
-    while i.has_remaining()? {
-        let alg = i.read_u8().map(SymmetricKeyAlgorithm::from)?;
-        list.push(alg);
-    }
+fn pref_sym_alg<B: BufRead>(i: B) -> Result<SubpacketData> {
+    let preferred_sym_algorithms = PreferredSymmetricAlgorithms::try_from_reader(i)?;
 
-    Ok(SubpacketData::PreferredSymmetricAlgorithms(list))
+    Ok(SubpacketData::PreferredSymmetricAlgorithms(
+        preferred_sym_algorithms,
+    ))
 }
 
 /// Parse a Preferred AEAD Ciphersuites subpacket (for SEIPD v2)
 ///
 /// Ref: https://www.rfc-editor.org/rfc/rfc9580.html#name-preferred-aead-ciphersuites
-fn pref_aead_alg<B: BufRead>(mut i: B) -> Result<SubpacketData> {
-    let mut list = SmallVec::<[(SymmetricKeyAlgorithm, AeadAlgorithm); 4]>::new();
-    while i.has_remaining()? {
-        let alg = i.read_u8().map(SymmetricKeyAlgorithm::from)?;
-        let aead = i.read_u8().map(AeadAlgorithm::from)?;
-        list.push((alg, aead));
-    }
-
-    Ok(SubpacketData::PreferredAeadAlgorithms(list))
+fn pref_aead_alg<B: BufRead>(i: B) -> Result<SubpacketData> {
+    let preferred_aead_algorithms = PreferredAeadAlgorithms::try_from_reader(i)?;
+    Ok(SubpacketData::PreferredAeadAlgorithms(
+        preferred_aead_algorithms,
+    ))
 }
 
-/// Parse a Preferred Hash Algorithms subpacket
-/// Ref: https://www.rfc-editor.org/rfc/rfc9580.html#name-preferred-hash-algorithms
-fn pref_hash_alg<B: BufRead>(mut i: B) -> Result<SubpacketData> {
-    let mut list = SmallVec::<[HashAlgorithm; 8]>::new();
-    while i.has_remaining()? {
-        let alg = i.read_u8().map(HashAlgorithm::from)?;
-        list.push(alg);
-    }
-
-    Ok(SubpacketData::PreferredHashAlgorithms(list))
+fn pref_hash_alg<B: BufRead>(i: B) -> Result<SubpacketData> {
+    let preferred_hash_algorithms = PreferredHashAlgorithms::try_from_reader(i)?;
+    Ok(SubpacketData::PreferredHashAlgorithms(
+        preferred_hash_algorithms,
+    ))
 }
 
-/// Parse a Preferred Compression Algorithms subpacket
-/// Ref: https://www.rfc-editor.org/rfc/rfc9580.html#name-preferred-compression-algor
-fn pref_com_alg<B: BufRead>(mut i: B) -> Result<SubpacketData> {
-    let mut list = SmallVec::<[CompressionAlgorithm; 8]>::new();
-    while i.has_remaining()? {
-        let alg = i.read_u8().map(CompressionAlgorithm::from)?;
-        list.push(alg);
-    }
-
-    Ok(SubpacketData::PreferredCompressionAlgorithms(list))
+fn pref_com_alg<B: BufRead>(i: B) -> Result<SubpacketData> {
+    let preferred_compression_algorithms = PreferredCompressionAlgorithms::try_from_reader(i)?;
+    Ok(SubpacketData::PreferredCompressionAlgorithms(
+        preferred_compression_algorithms,
+    ))
 }
 
 /// Parse a Signature Expiration Time subpacket
@@ -535,9 +516,12 @@ fn trust_signature<B: BufRead>(mut i: B) -> Result<SubpacketData> {
 /// Parse a Regular Expression subpacket.
 /// Ref: https://www.rfc-editor.org/rfc/rfc9580.html#name-regular-expression
 fn regular_expression<B: BufRead>(mut i: B) -> Result<SubpacketData> {
-    let regex = i.rest()?.freeze();
+    let regex = i.rest()?;
+    let regex_str = str::from_utf8(&regex)?
+        .strip_suffix('\0')
+        .ok_or(format_err!("Regex is not null-terminated"))?;
 
-    Ok(SubpacketData::RegularExpression(regex))
+    Ok(SubpacketData::RegularExpression(regex_str.to_string()))
 }
 
 /// Parse a Revocation Key subpacket (Deprecated)
@@ -557,26 +541,16 @@ fn revocation_key<B: BufRead>(mut i: B) -> Result<SubpacketData> {
 
 /// Parse a Notation Data subpacket
 /// Ref: https://www.rfc-editor.org/rfc/rfc9580.html#name-notation-data
-fn notation_data<B: BufRead>(mut i: B) -> Result<SubpacketData> {
-    // Flags
-    let readable = i.read_u8().map(|v| v == 0x80)?;
-    i.read_tag(&[0, 0, 0])?;
-    let name_len = i.read_be_u16()?;
-    let value_len = i.read_be_u16()?;
-    let name = i.take_bytes(name_len.into())?.freeze();
-    let value = i.take_bytes(value_len.into())?.freeze();
+fn notation_data<B: BufRead>(i: B) -> Result<SubpacketData> {
+    let notation = Notation::try_from_reader(i)?;
 
-    Ok(SubpacketData::Notation(Notation {
-        readable,
-        name,
-        value,
-    }))
+    Ok(SubpacketData::Notation(notation))
 }
 
 /// Parse a Key Server Preferences subpacket
 /// https://www.rfc-editor.org/rfc/rfc9580.html#name-key-server-preferences
-fn key_server_prefs<B: BufRead>(mut i: B) -> Result<SubpacketData> {
-    let prefs = SmallVec::from_slice(&i.rest()?);
+fn key_server_prefs<B: BufRead>(i: B) -> Result<SubpacketData> {
+    let prefs = KeyServerPreferences::try_from_reader(i)?;
 
     Ok(SubpacketData::KeyServerPreferences(prefs))
 }
@@ -616,20 +590,20 @@ fn key_flags<B: BufRead>(i: B) -> Result<SubpacketData> {
 }
 
 /// Parse a Signer's User ID subpacket
-/// Ref: https://www.rfc-editor.org/rfc/rfc9580.html#name-key-flags
+/// Ref: https://www.rfc-editor.org/rfc/rfc9580.html#name-signers-user-id
 fn signers_userid<B: BufRead>(mut i: B) -> Result<SubpacketData> {
-    let userid = i.rest()?.freeze();
+    let userid = i.rest()?;
+    let userid_str = str::from_utf8(&userid)?;
 
-    Ok(SubpacketData::SignersUserID(userid))
+    Ok(SubpacketData::SignersUserID(userid_str.to_string()))
 }
 
 /// Parse a Reason for Revocation subpacket
-/// Ref: https://www.rfc-editor.org/rfc/rfc9580.html#name-key-flags
-fn rev_reason<B: BufRead>(mut i: B) -> Result<SubpacketData> {
-    let code = i.read_u8().map(RevocationCode::from)?;
-    let reason = i.rest()?.freeze();
+/// Ref: https://www.rfc-editor.org/rfc/rfc9580.html#name-reason-for-revocation
+fn rev_reason<B: BufRead>(i: B) -> Result<SubpacketData> {
+    let reason = RevocationReason::try_from_reader(i)?;
 
-    Ok(SubpacketData::RevocationReason(code, reason))
+    Ok(SubpacketData::RevocationReason(reason))
 }
 
 /// Parse a Features subpacket
@@ -642,12 +616,10 @@ fn features<B: BufRead>(mut i: B) -> Result<SubpacketData> {
 
 /// Parse a Signature Target subpacket
 /// Ref: https://www.rfc-editor.org/rfc/rfc9580.html#name-signature-target
-fn sig_target<B: BufRead>(mut i: B) -> Result<SubpacketData> {
-    let pub_alg = i.read_u8().map(PublicKeyAlgorithm::from)?;
-    let hash_alg = i.read_u8().map(HashAlgorithm::from)?;
-    let hash = i.rest()?.freeze();
+fn sig_target<B: BufRead>(i: B) -> Result<SubpacketData> {
+    let target = SignatureTarget::try_from_reader(i)?;
 
-    Ok(SubpacketData::SignatureTarget(pub_alg, hash_alg, hash))
+    Ok(SubpacketData::SignatureTarget(target))
 }
 
 /// Parse an Embedded Signature subpacket
@@ -702,20 +674,16 @@ fn issuer_fingerprint<B: BufRead>(mut i: B) -> Result<SubpacketData> {
         let fingerprint = i.take_bytes(fingerprint_len)?;
         let fp = Fingerprint::new(version, &fingerprint)?;
 
-        return Ok(SubpacketData::IssuerFingerprint(fp));
+        return Ok(SubpacketData::IssuerFingerprint(fp.into()));
     }
     unsupported_err!("invalid key version {version:?}");
 }
 
 /// Parse a preferred encryption modes subpacket (non-RFC subpacket for GnuPG "OCB" mode)
-fn preferred_encryption_modes<B: BufRead>(mut i: B) -> Result<SubpacketData> {
-    let mut list = SmallVec::<[AeadAlgorithm; 2]>::new();
-    while i.has_remaining()? {
-        let alg = i.read_u8().map(AeadAlgorithm::from)?;
-        list.push(alg);
-    }
+fn preferred_encryption_modes<B: BufRead>(i: B) -> Result<SubpacketData> {
+    let modes = PreferredEncryptionModes::try_from_reader(i)?;
 
-    Ok(SubpacketData::PreferredEncryptionModes(list))
+    Ok(SubpacketData::PreferredEncryptionModes(modes))
 }
 
 /// Parse an Intended Recipient Fingerprint subpacket
@@ -732,7 +700,7 @@ fn intended_recipient_fingerprint<B: BufRead>(mut i: B) -> Result<SubpacketData>
         let fingerprint = i.take_bytes(fingerprint_len)?.freeze();
         let fp = Fingerprint::new(version, &fingerprint)?;
 
-        return Ok(SubpacketData::IntendedRecipientFingerprint(fp));
+        return Ok(SubpacketData::IntendedRecipientFingerprint(fp.into()));
     }
     unsupported_err!("invalid key version {version:?}");
 }
@@ -741,8 +709,39 @@ fn intended_recipient_fingerprint<B: BufRead>(mut i: B) -> Result<SubpacketData>
 mod tests {
     #![allow(clippy::unwrap_used)]
 
+    use proptest::prelude::*;
+
     use super::*;
-    use crate::composed::{Deserializable, DetachedSignature};
+    use crate::{
+        composed::{Deserializable, DetachedSignature},
+        crypto::sym::SymmetricKeyAlgorithm,
+    };
+
+    proptest! {
+        #[test]
+        fn subpacket_roundtrip(subpacket: Subpacket) {
+            let mut buf = Vec::new();
+            subpacket.to_writer(&mut buf).unwrap();
+
+            let mut slice = buf.as_slice();
+            let subpacket_len = SubpacketLength::try_from_reader(&mut slice).unwrap();
+            assert_eq!(subpacket_len.len(), slice.len());
+            let (typ, is_critical) = SubpacketType::from_u8(slice[0]);
+            prop_assert_eq!(subpacket.is_critical, is_critical);
+            let body = &slice[1..];
+            let is_embedded = false;
+            let new_subpacket = super::subpacket(
+                typ,
+                is_critical,
+                subpacket_len,
+                crate::types::PacketHeaderVersion::New,
+                body,
+                is_embedded,
+            )
+            .unwrap();
+            prop_assert_eq!(new_subpacket, subpacket);
+        }
+    }
 
     #[test]
     fn test_subpacket_pref_sym_alg() {
@@ -776,6 +775,9 @@ SW+kj0jFDKC2xb/o8hbkTpwPtsoI
         let rc = sig.signature.revocation_reason_code();
 
         assert!(rc.is_some());
-        assert!(matches!(rc.unwrap(), RevocationCode::Other(0x42)));
+        assert!(matches!(
+            rc.unwrap(),
+            crate::packet::RevocationCode::Other(0x42)
+        ));
     }
 }

@@ -66,7 +66,10 @@
 //! );
 //! sig_cfg.hashed_subpackets = vec![
 //!     Subpacket::regular(SubpacketData::SignatureCreationTime(now)).unwrap(),
-//!     Subpacket::regular(SubpacketData::IssuerFingerprint(pub_key.fingerprint())).unwrap(),
+//!     Subpacket::regular(SubpacketData::IssuerFingerprint(
+//!         pub_key.fingerprint().into(),
+//!     ))
+//!     .unwrap(),
 //! ];
 //!
 //! const DATA: &'static [u8] = b"Hello World";
