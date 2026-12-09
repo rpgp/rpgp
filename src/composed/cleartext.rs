@@ -9,7 +9,7 @@ use buffer_redux::BufReader;
 use log::debug;
 
 use crate::{
-    armor::{self, BlockType, DearmorOptions, Headers, header_parser, read_from_buf},
+    armor::{self, BlockType, DearmorOptions, Headers, read_header_from_buf},
     composed::ArmorOptions,
     crypto::hash::HashAlgorithm,
     errors::{InvalidInputSnafu, Result, bail, ensure, ensure_eq, format_err},
@@ -174,7 +174,7 @@ where {
         debug!("parsing cleartext message");
         // Headers
         let (typ, headers, has_leading_data) =
-            read_from_buf(&mut b, "cleartext header", opt.limit, header_parser)?;
+            read_header_from_buf(&mut b, "cleartext header", opt.limit)?;
         ensure_eq!(typ, BlockType::CleartextMessage, "unexpected block type");
         ensure!(
             !has_leading_data,
