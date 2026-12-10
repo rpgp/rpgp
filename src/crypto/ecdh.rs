@@ -142,11 +142,13 @@ impl TryFrom<&SecretKey> for EcdhPublicParams {
                 p: secret.public_key(),
                 hash,
                 alg_sym,
+                ecdh_kdf_type: EcdhKdfType::Native,
             }),
             SecretKey::P521 { secret } => Ok(Self::P521 {
                 p: secret.public_key(),
                 hash,
                 alg_sym,
+                ecdh_kdf_type: EcdhKdfType::Native,
             }),
             SecretKey::Unsupported { curve, .. } => {
                 bail!(
@@ -642,11 +644,33 @@ pub fn encrypt<R: CryptoRng + ?Sized>(
             let (public, secret) = derive_shared_secret_encryption::<p256::NistP256, R>(rng, p)?;
             (public, secret, hash, alg_sym)
         }
-        EcdhPublicParams::P384 { p, hash, alg_sym } => {
+        EcdhPublicParams::P384 {
+            p,
+            hash,
+            alg_sym,
+            ecdh_kdf_type,
+        } => {
+            ensure_eq!(
+                ecdh_kdf_type,
+                &EcdhKdfType::Native,
+                "ecdh_kdf_type must be Native"
+            );
+
             let (public, secret) = derive_shared_secret_encryption::<p384::NistP384, R>(rng, p)?;
             (public, secret, hash, alg_sym)
         }
-        EcdhPublicParams::P521 { p, hash, alg_sym } => {
+        EcdhPublicParams::P521 {
+            p,
+            hash,
+            alg_sym,
+            ecdh_kdf_type,
+        } => {
+            ensure_eq!(
+                ecdh_kdf_type,
+                &EcdhKdfType::Native,
+                "ecdh_kdf_type must be Native"
+            );
+
             let (public, secret) = derive_shared_secret_encryption::<p521::NistP521, R>(rng, p)?;
             (public, secret, hash, alg_sym)
         }

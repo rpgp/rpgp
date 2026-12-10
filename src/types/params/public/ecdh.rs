@@ -78,12 +78,14 @@ pub enum EcdhPublicParams {
         p: elliptic_curve::PublicKey<p384::NistP384>,
         hash: HashAlgorithm,
         alg_sym: SymmetricKeyAlgorithm,
+        ecdh_kdf_type: EcdhKdfType,
     },
     P521 {
         #[cfg_attr(test, proptest(strategy = "tests::ecdh_p521_gen()"))]
         p: elliptic_curve::PublicKey<p521::NistP521>,
         hash: HashAlgorithm,
         alg_sym: SymmetricKeyAlgorithm,
+        ecdh_kdf_type: EcdhKdfType,
     },
     #[cfg_attr(test, proptest(skip))]
     Brainpool256 {
@@ -140,15 +142,25 @@ impl Serialize for EcdhPublicParams {
                 p.to_writer(writer)?;
                 Some((hash, alg_sym, &EcdhKdfType::Native))
             }
-            Self::P384 { p, hash, alg_sym } => {
+            Self::P384 {
+                p,
+                hash,
+                alg_sym,
+                ecdh_kdf_type,
+            } => {
                 let p = Mpi::from_slice(p.to_sec1_bytes().as_ref());
                 p.to_writer(writer)?;
-                Some((hash, alg_sym, &EcdhKdfType::Native))
+                Some((hash, alg_sym, ecdh_kdf_type))
             }
-            Self::P521 { p, hash, alg_sym } => {
+            Self::P521 {
+                p,
+                hash,
+                alg_sym,
+                ecdh_kdf_type,
+            } => {
                 let p = Mpi::from_slice(p.to_sec1_bytes().as_ref());
                 p.to_writer(writer)?;
-                Some((hash, alg_sym, &EcdhKdfType::Native))
+                Some((hash, alg_sym, ecdh_kdf_type))
             }
             Self::Brainpool256 { p, hash, alg_sym } => {
                 p.to_writer(writer)?;
@@ -220,15 +232,37 @@ impl Serialize for EcdhPublicParams {
                 sum += self.curve().oid().len();
                 sum += p.write_len();
             }
-            Self::P384 { p, .. } => {
+            Self::P384 {
+                p,
+                #[cfg(feature = "draft-wussler-openpgp-forwarding")]
+                ecdh_kdf_type,
+                ..
+            } => {
                 let p = Mpi::from_slice(p.to_sec1_bytes().as_ref());
                 sum += self.curve().oid().len();
                 sum += p.write_len();
+
+                // https://www.ietf.org/archive/id/draft-wussler-openpgp-forwarding-00.html#name-generating-the-forwardee-ke
+                #[cfg(feature = "draft-wussler-openpgp-forwarding")]
+                if matches!(ecdh_kdf_type, EcdhKdfType::Replaced { .. }) {
+                    sum += 20
+                }
             }
-            Self::P521 { p, .. } => {
+            Self::P521 {
+                p,
+                #[cfg(feature = "draft-wussler-openpgp-forwarding")]
+                ecdh_kdf_type,
+                ..
+            } => {
                 let p = Mpi::from_slice(p.to_sec1_bytes().as_ref());
                 sum += self.curve().oid().len();
                 sum += p.write_len();
+
+                // https://www.ietf.org/archive/id/draft-wussler-openpgp-forwarding-00.html#name-generating-the-forwardee-ke
+                #[cfg(feature = "draft-wussler-openpgp-forwarding")]
+                if matches!(ecdh_kdf_type, EcdhKdfType::Replaced { .. }) {
+                    sum += 20
+                }
             }
             Self::Brainpool256 { p, .. } => {
                 sum += self.curve().oid().len();
@@ -321,7 +355,8 @@ impl EcdhPublicParams {
                     #[cfg(feature = "draft-wussler-openpgp-forwarding")]
                     0xff => {
                         crate::errors::ensure!(
-                            curve == ECCCurve::Curve25519Legacy,
+                            [ECCCurve::Curve25519Legacy, ECCCurve::P384, ECCCurve::P521]
+                                .contains(&curve),
                             "unexpected curve for forwardee key {}",
                             curve
                         );
@@ -385,11 +420,21 @@ impl EcdhPublicParams {
             }
             ECCCurve::P384 => {
                 let p = p384::PublicKey::from_sec1_bytes(p.as_ref())?;
-                Ok(EcdhPublicParams::P384 { p, hash, alg_sym })
+                Ok(EcdhPublicParams::P384 {
+                    p,
+                    hash,
+                    alg_sym,
+                    ecdh_kdf_type,
+                })
             }
             ECCCurve::P521 => {
                 let p = p521::PublicKey::from_sec1_bytes(p.as_ref())?;
-                Ok(EcdhPublicParams::P521 { p, hash, alg_sym })
+                Ok(EcdhPublicParams::P521 {
+                    p,
+                    hash,
+                    alg_sym,
+                    ecdh_kdf_type,
+                })
             }
             ECCCurve::BrainpoolP256r1 => Ok(EcdhPublicParams::Brainpool256 { p, hash, alg_sym }),
             ECCCurve::BrainpoolP384r1 => Ok(EcdhPublicParams::Brainpool384 { p, hash, alg_sym }),
