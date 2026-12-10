@@ -462,18 +462,35 @@ impl PlainSecretParams {
                 let mut fingerprint = recipient_fp.as_bytes(); // normally: the recipient fp
 
                 #[cfg(feature = "draft-wussler-openpgp-forwarding")]
-                if let EcdhPublicParams::Curve25519Legacy {
-                    ecdh_kdf_type:
-                        crate::types::EcdhKdfType::Replaced {
-                            replacement_fingerprint,
-                        },
-                    ..
-                } = params
-                {
-                    // A replacement fingerprint is set in the key, we use it in the KDF.
-                    // See <https://datatracker.ietf.org/doc/html/draft-wussler-openpgp-forwarding#name-decrypting-forwarded-messag>
-                    fingerprint = &replacement_fingerprint[..];
-                };
+                match params {
+                    EcdhPublicParams::Curve25519Legacy {
+                        ecdh_kdf_type:
+                            crate::types::EcdhKdfType::Replaced {
+                                replacement_fingerprint,
+                            },
+                        ..
+                    }
+                    | EcdhPublicParams::P384 {
+                        ecdh_kdf_type:
+                            crate::types::EcdhKdfType::Replaced {
+                                replacement_fingerprint,
+                            },
+                        ..
+                    }
+                    | EcdhPublicParams::P521 {
+                        ecdh_kdf_type:
+                            crate::types::EcdhKdfType::Replaced {
+                                replacement_fingerprint,
+                            },
+                        ..
+                    } => {
+                        // A replacement fingerprint is set in the key, we use it in the KDF.
+                        // See <https://datatracker.ietf.org/doc/html/draft-wussler-openpgp-forwarding#name-decrypting-forwarded-messag>
+                        fingerprint = &replacement_fingerprint[..];
+                    }
+
+                    _ => {}
+                }
 
                 priv_key.decrypt(ecdh::EncryptionFields {
                     public_point: &public_point.to_owned(),
