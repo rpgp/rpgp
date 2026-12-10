@@ -4,7 +4,7 @@
 //!
 //! See <https://www.ietf.org/archive/id/draft-wussler-openpgp-forwarding-00.html#name-end-to-end-tests>
 
-use std::io::BufReader;
+use std::{fs::File, io::BufReader};
 
 use pgp::{
     armor::{BlockType, Dearmor},
@@ -439,4 +439,43 @@ fn forward_locked() {
             &"lock-forwardee".into(),
         )
         .expect("generate_proxy_parameter");
+}
+
+#[test]
+fn decrypt_forwarded_nist() {
+    let _ = pretty_env_logger::try_init();
+
+    for (forwardee_file, msg_file, plaintext) in [
+        (
+            "tests/forwarding/private_key_v4_forwardee_nist_p384.asc",
+            "tests/forwarding/encrypted_message_v4_forwarded_nist_p384.asc",
+            "Hello from the forwarder via NIST p384 forwarding!",
+        ),
+        (
+            "tests/forwarding/private_key_v4_forwardee_nist_p521.asc",
+            "tests/forwarding/encrypted_message_v4_forwarded_nist_p521.asc",
+            "Hello from the forwarder via NIST p521 forwarding!",
+        ),
+    ] {
+        let (forwardee, _) = SignedSecretKey::from_reader_single(
+            File::open(forwardee_file).expect("forwardee file"),
+        )
+        .expect("parse forwardee key");
+
+        // Forwardee decrypts the transformed message
+        let (msg, _) =
+            Message::from_reader(BufReader::new(File::open(msg_file).expect("msg file"))).unwrap();
+
+        let ring = TheRing {
+            decrypt_options: DecryptionOptions::new().enable_draft_forwarding(),
+            secret_keys: vec![&forwardee],
+            ..Default::default()
+        };
+
+        let (mut msg, _) = msg.decrypt_the_ring(ring, true).expect("decrypt");
+
+        let decrypted = msg.as_data_string().unwrap();
+
+        assert_eq!(decrypted, plaintext);
+    }
 }
