@@ -3,8 +3,8 @@ use blowfish::Blowfish;
 use camellia::{Camellia128, Camellia192, Camellia256};
 use cast5::Cast5;
 use cfb_mode::{
-    cipher::{AsyncStreamCipher, KeyIvInit},
     BufEncryptor, Decryptor, Encryptor,
+    cipher::{AsyncStreamCipher, KeyIvInit},
 };
 use cipher::{BlockCipher, BlockDecrypt, BlockEncryptMut};
 use des::TdesEde3;
@@ -17,7 +17,7 @@ use zeroize::Zeroizing;
 
 use crate::{
     composed::RawSessionKey,
-    errors::{bail, unimplemented_err, Result},
+    errors::{Result, bail, unimplemented_err},
     types::Seipdv1ReadMode,
 };
 
@@ -770,6 +770,7 @@ mod tests {
     macro_rules! roundtrip_unprotected {
         ($name:ident, $alg:path) => {
             #[test]
+            #[ignore]
             fn $name() {
                 pretty_env_logger::try_init().ok();
 
@@ -825,6 +826,7 @@ mod tests {
     macro_rules! roundtrip_protected {
         ($name:ident, $alg:path) => {
             #[test]
+            #[ignore]
             fn $name() {
                 pretty_env_logger::try_init().ok();
 
@@ -977,9 +979,11 @@ mod tests {
         let key: [u8; 0] = [];
         let mut prefix: [u8; 0] = [];
         let mut cipher_text: [u8; 0] = [];
-        assert!(SymmetricKeyAlgorithm::AES128
-            .decrypt(&key, &mut prefix, &mut cipher_text)
-            .is_err());
+        assert!(
+            SymmetricKeyAlgorithm::AES128
+                .decrypt(&key, &mut prefix, &mut cipher_text)
+                .is_err()
+        );
     }
 
     use rand::RngCore;

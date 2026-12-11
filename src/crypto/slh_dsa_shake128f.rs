@@ -4,8 +4,8 @@ use slh_dsa::Shake128f;
 use zeroize::ZeroizeOnDrop;
 
 use crate::{
-    crypto::{hash::HashAlgorithm, Signer},
-    errors::{ensure, ensure_eq, format_err, Result},
+    crypto::{Signer, hash::HashAlgorithm},
+    errors::{Result, ensure, ensure_eq, format_err},
     ser::Serialize,
     types::{SignatureBytes, SlhDsaShake128fPublicParams},
 };

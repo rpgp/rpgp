@@ -1,10 +1,10 @@
 use std::io::{self, BufRead};
 
 use cx448::x448;
-use ml_kem::{kem::EncapsulationKey, EncodedSizeUser, MlKem1024Params};
+use ml_kem::{EncodedSizeUser, MlKem1024Params, kem::EncapsulationKey};
 
 use crate::{
-    errors::{format_err, Result},
+    errors::{Result, format_err},
     parsing_reader::BufReadParsing,
     ser::Serialize,
 };

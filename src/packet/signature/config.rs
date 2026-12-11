@@ -10,10 +10,10 @@ use crate::{
         hash::{HashAlgorithm, WriteHasher},
         public_key::PublicKeyAlgorithm,
     },
-    errors::{bail, ensure, unimplemented_err, unsupported_err, Result},
+    errors::{Result, bail, ensure, unimplemented_err, unsupported_err},
     packet::{
-        types::serialize_for_hashing, Signature, SignatureType, SignatureVersion, Subpacket,
-        SubpacketData, SubpacketType,
+        Signature, SignatureType, SignatureVersion, Subpacket, SubpacketData, SubpacketType,
+        types::serialize_for_hashing,
     },
     ser::Serialize,
     types::{Fingerprint, KeyDetails, KeyId, KeyVersion, Password, SigningKey, Tag, Timestamp},
@@ -652,12 +652,12 @@ impl SignatureConfig {
     }
 
     /// Returns an iterator over the hashed subpackets of this signature.
-    pub fn hashed_subpackets(&self) -> impl Iterator<Item = &Subpacket> {
+    pub fn hashed_subpackets(&self) -> impl DoubleEndedIterator<Item = &Subpacket> {
         self.hashed_subpackets.iter()
     }
 
     /// Returns an iterator over the unhashed subpackets of this signature.
-    pub fn unhashed_subpackets(&self) -> impl Iterator<Item = &Subpacket> {
+    pub fn unhashed_subpackets(&self) -> impl DoubleEndedIterator<Item = &Subpacket> {
         self.unhashed_subpackets.iter()
     }
 

@@ -3,14 +3,17 @@
 //! See <https://www.rfc-editor.org/rfc/rfc9580#name-version-1-symmetrically-enc>
 //! and <https://www.rfc-editor.org/rfc/rfc9580#name-symmetrically-encrypted-dat>
 
-use std::io::{self, BufRead, Read};
+use std::{
+    borrow::BorrowMut,
+    io::{self, BufRead, Read},
+};
 
 use aes::{Aes128, Aes192, Aes256};
 use blowfish::Blowfish;
 use bytes::{Buf, BytesMut};
 use camellia::{Camellia128, Camellia192, Camellia256};
 use cast5::Cast5;
-use cfb_mode::{cipher::KeyIvInit, BufDecryptor};
+use cfb_mode::{BufDecryptor, cipher::KeyIvInit};
 use cipher::{BlockCipher, BlockDecrypt, BlockEncryptMut, BlockSizeUser};
 use des::TdesEde3;
 use idea::Idea;
@@ -22,7 +25,7 @@ use zeroize::Zeroizing;
 
 use crate::{
     crypto::sym::SymmetricKeyAlgorithm,
-    errors::{bail, Error, Result},
+    errors::{Error, Result, bail},
     parsing_reader::BufReadParsing,
     types::Seipdv1ReadMode,
     util::{fill_buffer, fill_buffer_bytes},
@@ -183,7 +186,7 @@ where
         }
     }
 
-    pub fn into_inner(self) -> R {
+    pub fn into_inner(self) -> io::Result<R> {
         match self {
             Self::Idea(i) => i.into_inner(),
             Self::TripleDes(i) => i.into_inner(),
@@ -199,7 +202,7 @@ where
         }
     }
 
-    pub fn get_ref(&self) -> &R {
+    pub fn get_ref(&self) -> io::Result<&R> {
         match self {
             Self::Idea(i) => i.get_ref(),
             Self::TripleDes(i) => i.get_ref(),
@@ -215,7 +218,7 @@ where
         }
     }
 
-    pub fn get_mut(&mut self) -> &mut R {
+    pub fn get_mut(&mut self) -> io::Result<&mut R> {
         match self {
             Self::Idea(i) => i.get_mut(),
             Self::TripleDes(i) => i.get_mut(),
@@ -365,30 +368,30 @@ where
         })
     }
 
-    fn into_inner(self) -> R {
+    fn into_inner(self) -> io::Result<R> {
         match self {
-            Self::Prefix { source, .. } => source,
-            Self::Data { source, .. } => source,
-            Self::Done { source, .. } => source,
-            Self::Error => panic!("error state"),
+            Self::Prefix { source, .. } => Ok(source),
+            Self::Data { source, .. } => Ok(source),
+            Self::Done { source, .. } => Ok(source),
+            Self::Error => Err(io::Error::other("StreamDecryptorInner errored")),
         }
     }
 
-    fn get_ref(&self) -> &R {
+    fn get_ref(&self) -> io::Result<&R> {
         match self {
-            Self::Prefix { source, .. } => source,
-            Self::Data { source, .. } => source,
-            Self::Done { source, .. } => source,
-            Self::Error => panic!("error state"),
+            Self::Prefix { source, .. } => Ok(source),
+            Self::Data { source, .. } => Ok(source),
+            Self::Done { source, .. } => Ok(source),
+            Self::Error => Err(io::Error::other("StreamDecryptorInner errored")),
         }
     }
 
-    fn get_mut(&mut self) -> &mut R {
+    fn get_mut(&mut self) -> io::Result<&mut R> {
         match self {
-            Self::Prefix { source, .. } => source,
-            Self::Data { source, .. } => source,
-            Self::Done { source, .. } => source,
-            Self::Error => panic!("error state"),
+            Self::Prefix { source, .. } => Ok(source),
+            Self::Data { source, .. } => Ok(source),
+            Self::Done { source, .. } => Ok(source),
+            Self::Error => Err(io::Error::other("StreamDecryptorInner errored")),
         }
     }
 
@@ -434,8 +437,8 @@ where
                     ));
                 }
 
-                match protected {
-                    MaybeProtected::Unprotected { ref key } => {
+                match protected.borrow_mut() {
+                    MaybeProtected::Unprotected { key } => {
                         // legacy resyncing
                         let encrypted_prefix = prefix
                             .get(2..)
@@ -445,8 +448,8 @@ where
                         decryptor = BufDecryptor::<M>::new_from_slices(key, &encrypted_prefix)
                             .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
                     }
-                    MaybeProtected::ProtectedStreaming { ref mut hasher, .. }
-                    | MaybeProtected::ProtectedCheckFirst { ref mut hasher, .. } => {
+                    MaybeProtected::ProtectedStreaming { hasher, .. }
+                    | MaybeProtected::ProtectedCheckFirst { hasher, .. } => {
                         decryptor.decrypt(&mut prefix);
                         hasher.update(&prefix);
                     }
@@ -537,8 +540,8 @@ where
         decryptor.decrypt(new_data);
 
         match protected {
-            MaybeProtected::ProtectedCheckFirst { ref mut hasher, .. }
-            | MaybeProtected::ProtectedStreaming { ref mut hasher, .. } => {
+            MaybeProtected::ProtectedCheckFirst { hasher, .. }
+            | MaybeProtected::ProtectedStreaming { hasher, .. } => {
                 // For any valid input, the buffer must contain at least MDC_LEN bytes here
                 if buffer.remaining() < MDC_LEN {
                     return Err(io::Error::other(Error::MdcError));

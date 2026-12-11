@@ -343,7 +343,11 @@ fn binary_msg_password() {
 
     assert!(decompressed.is_literal());
     assert_eq!(
-        decompressed.literal_data_header().unwrap().file_name(),
+        decompressed
+            .literal_data_header()
+            .unwrap()
+            .unwrap()
+            .file_name(),
         "README.md"
     );
 }
@@ -401,7 +405,7 @@ fn pgp6_decrypt() {
 }
 
 /// Tests that decompressing compression quine does not result in stack overflow.
-/// quine.out comes from <https://mumble.net/~campbell/misc/pgp-quine/>
+/// `quine.out` comes from <https://mumble.net/~campbell/misc/pgp-quine/>
 /// See <https://mumble.net/~campbell/2013/10/08/compression> for details.
 #[test]
 fn test_compression_quine() {
@@ -410,15 +414,25 @@ fn test_compression_quine() {
         std::fs::File::open("./tests/autocrypt/alice@autocrypt.example.sec.asc").unwrap(),
     )
     .unwrap();
-    let pkey = skey.public_key();
+    let _pkey = skey.public_key();
 
     let msg = Message::from_file("./tests/quine.out").unwrap();
-    let mut msg = msg.decompress().unwrap();
-    let res = msg.as_data_vec().unwrap();
-    assert_eq!(res.len(), 176);
 
-    let msg = Message::from_file("./tests/quine.out").unwrap();
-    assert!(msg.verify(pkey).is_err());
+    // -- Behavior up to flate v1.1.9 --
+
+    // let mut msg = msg.decompress().unwrap();
+    // let res = msg.as_data_vec().unwrap();
+    // assert_eq!(res.len(), 176);
+    //
+    // let msg = Message::from_file("./tests/quine.out").unwrap();
+    // assert!(msg.verify(pkey).is_err());
+
+    // -- Behavior starting at flate v1.1.10 --
+
+    let Err(pgp::errors::Error::IO { source, .. }) = msg.decompress() else {
+        panic!("Expect IO Error")
+    };
+    assert_eq!(source.kind(), std::io::ErrorKind::UnexpectedEof);
 }
 
 #[test]
@@ -1059,9 +1073,9 @@ fn message_many_one_pass_signatures() {
     let Message::Signed { reader, .. } = &message else {
         panic!("invalid message type");
     };
-    assert_eq!(reader.num_signatures(), keys.len());
-    assert_eq!(reader.num_one_pass_signatures(), keys.len());
-    assert_eq!(reader.num_regular_signatures(), 0);
+    assert_eq!(reader.num_signatures().unwrap(), keys.len());
+    assert_eq!(reader.num_one_pass_signatures().unwrap(), keys.len());
+    assert_eq!(reader.num_regular_signatures().unwrap(), 0);
 
     for (i, key) in keys.iter().enumerate() {
         message
@@ -1120,9 +1134,9 @@ fn message_many_prefix_signatures() {
     let Message::Signed { reader, .. } = &message else {
         panic!("invalid message type");
     };
-    assert_eq!(reader.num_signatures(), keys.len());
-    assert_eq!(reader.num_one_pass_signatures(), 0);
-    assert_eq!(reader.num_regular_signatures(), keys.len());
+    assert_eq!(reader.num_signatures().unwrap(), keys.len());
+    assert_eq!(reader.num_one_pass_signatures().unwrap(), 0);
+    assert_eq!(reader.num_regular_signatures().unwrap(), keys.len());
 
     for (i, key) in keys.iter().enumerate() {
         message
@@ -1252,9 +1266,9 @@ fn message_many_mixed_signatures() {
         let Message::Signed { reader, .. } = &message else {
             panic!("invalid message type");
         };
-        assert_eq!(reader.num_signatures(), keys.len());
-        assert_eq!(reader.num_one_pass_signatures(), ops_sigs);
-        assert_eq!(reader.num_regular_signatures(), prefix_sigs);
+        assert_eq!(reader.num_signatures().unwrap(), keys.len());
+        assert_eq!(reader.num_one_pass_signatures().unwrap(), ops_sigs);
+        assert_eq!(reader.num_regular_signatures().unwrap(), prefix_sigs);
 
         for (i, key) in keys.iter().enumerate() {
             println!("-- verifying key {i}");

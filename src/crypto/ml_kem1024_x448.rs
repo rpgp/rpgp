@@ -3,16 +3,16 @@ use std::cmp::PartialEq;
 use cx448::x448::{PublicKey, Secret};
 use log::debug;
 use ml_kem::{
-    kem::{Decapsulate, DecapsulationKey, Encapsulate, EncapsulationKey},
     KemCore, MlKem1024, MlKem1024Params,
+    kem::{Decapsulate, DecapsulationKey, Encapsulate, EncapsulationKey},
 };
 use rand::{CryptoRng, Rng};
 use sha3::{Digest, Sha3_256};
 use zeroize::{ZeroizeOnDrop, Zeroizing};
 
 use crate::{
-    crypto::{aes_kw, public_key::PublicKeyAlgorithm, Decryptor},
-    errors::{ensure, Result},
+    crypto::{Decryptor, aes_kw, public_key::PublicKeyAlgorithm},
+    errors::{Result, bail, ensure},
     ser::Serialize,
     types::MlKem1024X448PublicParams,
 };
@@ -137,7 +137,7 @@ impl Decryptor for SecretKey {
         debug!("ML KEM 1024 X448 decrypt");
 
         // Compute (ecdhKeyShare) := ECDH-KEM.Decaps(ecdhCipherText, ecdhSecretKey, ecdhPublicKey)
-        let ecdh_key_share = x448_kem_decaps(data.ecdh_ciphertext, &self.x448, data.ecdh_pub_key);
+        let ecdh_key_share = x448_kem_decaps(data.ecdh_ciphertext, &self.x448, data.ecdh_pub_key)?;
 
         // Compute (mlkemKeyShare) := ML-KEM.Decaps(mlkemCipherText, mlkemSecretKey)
         let ml_kem_key_share = ml_kem_1024_decaps(data.ml_kem_ciphertext, &self.ml_kem);
@@ -166,13 +166,13 @@ fn x448_kem_decaps(
     their_public: &PublicKey,
     ecdh_secret_key: &Secret,
     _ecdh_public_key: &PublicKey,
-) -> [u8; 56] {
+) -> Result<[u8; 56]> {
     // derive shared secret
-    let shared_secret = ecdh_secret_key
-        .as_diffie_hellman(their_public)
-        .expect("point checked before");
+    let Some(shared_secret) = ecdh_secret_key.as_diffie_hellman(their_public) else {
+        bail!("unable to perform x448 diffie hellman");
+    };
 
-    *shared_secret.as_bytes()
+    Ok(*shared_secret.as_bytes())
 }
 
 fn ml_kem_1024_decaps(
@@ -235,7 +235,7 @@ pub fn encrypt<R: CryptoRng + Rng>(
     );
 
     // Compute (ecdhCipherText, ecdhKeyShare) := ECDH-KEM.Encaps(ecdhPublicKey)
-    let (ecdh_ciphertext, ecdh_key_share) = x448_kem_encaps(&mut rng, ecdh_public_key);
+    let (ecdh_ciphertext, ecdh_key_share) = x448_kem_encaps(&mut rng, ecdh_public_key)?;
     // Compute (mlkemCipherText, mlkemKeyShare) := ML-KEM.Encaps(mlkemPublicKey)
     let (ml_kem_ciphertext, ml_kem_key_share) = ml_kem_encaps(&mut rng, ml_kem_public_key);
     // Compute KEK := multiKeyCombine(mlkemKeyShare, mlkemCipherText, mlkemPublicKey, ecdhKeyShare,
@@ -259,15 +259,17 @@ pub fn encrypt<R: CryptoRng + Rng>(
 fn x448_kem_encaps<R: CryptoRng + Rng>(
     mut rng: R,
     public_key: &PublicKey,
-) -> (PublicKey, [u8; 56]) {
+) -> Result<(PublicKey, [u8; 56])> {
     // Generate an ephemeral key pair {v, V} via V = X448(v,U(P)) where v is a randomly generated octet string with a length of 56 octets
     let our_secret = Secret::new(&mut rng);
 
     // Compute the shared coordinate X = X448(v, R) where R is the recipient's public key ecdhPublicKey
-    let shared_secret = our_secret.as_diffie_hellman(public_key).expect("checked");
+    let Some(shared_secret) = our_secret.as_diffie_hellman(public_key) else {
+        bail!("unable to perform x448 diffie hellman");
+    };
 
     let ephemeral_public = PublicKey::from(&our_secret);
-    (ephemeral_public, *shared_secret.as_bytes())
+    Ok((ephemeral_public, *shared_secret.as_bytes()))
 }
 
 fn ml_kem_encaps<R: CryptoRng + Rng>(
@@ -285,6 +287,21 @@ mod tests {
     use rand_chacha::{ChaCha8Rng, ChaChaRng};
 
     use super::*;
+
+    #[test]
+    fn encaps_to_small_order_point_fails() {
+        let rng = ChaChaRng::seed_from_u64(0);
+        let small_order = PublicKey::from_bytes_unchecked(&[0u8; 56]).unwrap();
+        assert!(x448_kem_encaps(rng, &small_order).is_err());
+    }
+
+    #[test]
+    fn decaps_of_small_order_point_fails() {
+        let skey = SecretKey::generate(ChaChaRng::seed_from_u64(0));
+        let small_order = PublicKey::from_bytes_unchecked(&[0u8; 56]).unwrap();
+        let public = PublicKey::from(&skey.x448);
+        assert!(x448_kem_decaps(&small_order, &skey.x448, &public).is_err());
+    }
 
     #[test]
     fn test_encrypt_decrypt() {

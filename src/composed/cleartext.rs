@@ -9,12 +9,12 @@ use buffer_redux::BufReader;
 use log::debug;
 
 use crate::{
-    armor::{self, header_parser, read_from_buf, BlockType, DearmorOptions, Headers},
+    armor::{self, BlockType, DearmorOptions, Headers, read_header_from_buf},
     composed::ArmorOptions,
     crypto::hash::HashAlgorithm,
-    errors::{bail, ensure, ensure_eq, format_err, InvalidInputSnafu, Result},
+    errors::{InvalidInputSnafu, Result, bail, ensure, ensure_eq, format_err},
     line_writer::LineBreak,
-    normalize_lines::{normalize_lines, NormalizedReader},
+    normalize_lines::{NormalizedReader, normalize_lines},
     packet::{
         Packet, PacketParser, PacketTrait, Signature, SignatureConfig, SignatureType, Subpacket,
         SubpacketData,
@@ -174,7 +174,7 @@ where {
         debug!("parsing cleartext message");
         // Headers
         let (typ, headers, has_leading_data) =
-            read_from_buf(&mut b, "cleartext header", opt.limit, header_parser)?;
+            read_header_from_buf(&mut b, "cleartext header", opt.limit)?;
         ensure_eq!(typ, BlockType::CleartextMessage, "unexpected block type");
         ensure!(
             !has_leading_data,
@@ -378,6 +378,7 @@ fn read_cleartext_body<B: BufRead>(b: &mut B) -> Result<(String, String)> {
     let mut out = String::new();
 
     loop {
+        let line_start = out.len();
         let read = b.read_line(&mut out)?;
         // early end
         if read == 0 {
@@ -389,8 +390,13 @@ fn read_cleartext_body<B: BufRead>(b: &mut B) -> Result<(String, String)> {
             return Ok(("".to_string(), out));
         }
 
-        // Look for header start in the last line
-        if let Some(pos) = out.rfind("\n-----") {
+        // Look for header start in the last line, including the line break before it
+        let search_start = line_start.saturating_sub(1);
+        if let Some(pos) = out
+            .get(search_start..)
+            .and_then(|tail| tail.find("\n-----"))
+            .map(|pos| search_start + pos)
+        {
             // found our end
             let rest = out.split_off(pos + 1);
 
@@ -519,6 +525,22 @@ mod tests {
         assert_eq!(msg.signatures().len(), 1);
 
         roundtrip(&data, &msg, &headers);
+    }
+
+    #[test]
+    fn test_cleartext_hash_header_split_across_reads() {
+        let data = std::fs::read_to_string("./tests/unit-tests/cleartext-msg-01.asc").unwrap();
+        for cap in 1..data.len() {
+            let reader = std::io::BufReader::with_capacity(cap, data.as_bytes());
+            let (msg, _) =
+                CleartextSignedMessage::from_armor_buf(reader, DearmorOptions::default()).unwrap();
+
+            assert_eq!(
+                msg.signed_text(),
+                "From the grocery store we need:\r\n\r\n- tofu\r\n- vegetables\r\n- noodles\r\n\r\n"
+            );
+            assert_eq!(msg.signatures().len(), 1);
+        }
     }
 
     #[test]

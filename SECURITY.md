@@ -17,7 +17,7 @@ Please, report the vulnerability either through [new security advisory form][ADV
 [ADV]: https://github.com/rpgp/rpgp/security/advisories/new
 
 Security contacts:
-  - [dignifiedquire][dig]
+  - [dignifiedquire][dig] (me@dignifiedquire.com)
 
 [dig]: https://github.com/dignifiedquire
 

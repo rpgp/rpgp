@@ -14,7 +14,7 @@ use crate::{
         hash::{HashAlgorithm, KnownDigest},
         public_key::PublicKeyAlgorithm,
     },
-    errors::{bail, ensure, ensure_eq, unimplemented_err, unsupported_err, Result},
+    errors::{Result, bail, ensure, ensure_eq, unimplemented_err, unsupported_err},
     packet::{
         KeyFlags, PacketHeader, Signature, SignatureConfig, SignatureType, Subpacket, SubpacketData,
     },
@@ -51,6 +51,7 @@ pub struct PublicSubkey {
 }
 
 impl PublicKey {
+    #[doc(hidden)] // must leak for proptest to work
     pub fn from_inner(inner: PubKeyInner) -> Result<Self> {
         let len = inner.write_len();
         let packet_header = PacketHeader::new_fixed(Tag::PublicKey, len.try_into()?);
@@ -68,6 +69,18 @@ impl PublicKey {
     }
 
     /// Create a new `PublicKey` packet from underlying parameters.
+    pub fn new(
+        version: KeyVersion,
+        algorithm: PublicKeyAlgorithm,
+        created_at: Timestamp,
+        expiration: Option<u16>,
+        public_params: PublicParams,
+    ) -> Result<Self> {
+        let inner = PubKeyInner::new(version, algorithm, created_at, expiration, public_params)?;
+        Self::from_inner(inner)
+    }
+
+    /// Create a new `PublicKey` packet from underlying parameters with a custom header.
     pub fn new_with_header(
         packet_header: PacketHeader,
         version: KeyVersion,
@@ -124,6 +137,7 @@ impl EncryptionKey for PublicKey {
 }
 
 impl PublicSubkey {
+    #[doc(hidden)] // must leak for proptest to work
     pub fn from_inner(inner: PubKeyInner) -> Result<Self> {
         let len = inner.write_len();
         let packet_header = PacketHeader::new_fixed(Tag::PublicSubkey, len.try_into()?);
@@ -134,7 +148,10 @@ impl PublicSubkey {
         })
     }
 
-    pub fn from_inner_with_header(packet_header: PacketHeader, inner: PubKeyInner) -> Result<Self> {
+    pub(super) fn from_inner_with_header(
+        packet_header: PacketHeader,
+        inner: PubKeyInner,
+    ) -> Result<Self> {
         Ok(Self {
             packet_header,
             inner,
@@ -142,6 +159,18 @@ impl PublicSubkey {
     }
 
     /// Create a new `PublicSubkey` packet from underlying parameters.
+    pub fn new(
+        version: KeyVersion,
+        algorithm: PublicKeyAlgorithm,
+        created_at: Timestamp,
+        expiration: Option<u16>,
+        public_params: PublicParams,
+    ) -> Result<Self> {
+        let inner = PubKeyInner::new(version, algorithm, created_at, expiration, public_params)?;
+        Self::from_inner(inner)
+    }
+
+    /// Create a new `PublicSubkey` packet from underlying parameters with a custom header.
     pub fn new_with_header(
         packet_header: PacketHeader,
         version: KeyVersion,
@@ -474,13 +503,13 @@ pub(crate) fn encrypt<R: rand::CryptoRng + rand::Rng, K: KeyDetails>(
     typ: EskType,
 ) -> Result<PkeskBytes> {
     match key.public_params() {
-        PublicParams::RSA(ref params) => crypto::rsa::encrypt(rng, &params.key, plain),
+        PublicParams::RSA(params) => crypto::rsa::encrypt(rng, &params.key, plain),
         PublicParams::EdDSALegacy { .. } => bail!("EdDSALegacy is only used for signing"),
         PublicParams::Ed25519 { .. } => bail!("Ed25519 is only used for signing"),
         PublicParams::Ed448 { .. } => bail!("Ed448 is only used for signing"),
         PublicParams::ECDSA { .. } => bail!("ECDSA is only used for signing"),
-        PublicParams::ECDH(ref params) => match params {
-            EcdhPublicParams::Unsupported { ref curve, .. } => {
+        PublicParams::ECDH(params) => match params {
+            EcdhPublicParams::Unsupported { curve, .. } => {
                 unsupported_err!("ECDH over curve {:?} is unsupported", curve)
             }
             _ => {
@@ -511,7 +540,7 @@ pub(crate) fn encrypt<R: rand::CryptoRng + rand::Rng, K: KeyDetails>(
                 crypto::ecdh::encrypt(rng, params, key.fingerprint().as_bytes(), plain)
             }
         },
-        PublicParams::X25519(ref params) => {
+        PublicParams::X25519(params) => {
             let (sym_alg, plain) = match typ {
                 EskType::V6 => (None, plain),
                 EskType::V3_4 => {
@@ -534,7 +563,7 @@ pub(crate) fn encrypt<R: rand::CryptoRng + rand::Rng, K: KeyDetails>(
                 sym_alg,
             })
         }
-        PublicParams::X448(ref params) => {
+        PublicParams::X448(params) => {
             let (sym_alg, plain) = match typ {
                 EskType::V6 => (None, plain),
                 EskType::V3_4 => {
@@ -560,7 +589,7 @@ pub(crate) fn encrypt<R: rand::CryptoRng + rand::Rng, K: KeyDetails>(
         PublicParams::Elgamal { .. } => unimplemented_err!("encryption with Elgamal"),
         PublicParams::DSA { .. } => bail!("DSA is only used for signing"),
         #[cfg(feature = "pqc")]
-        PublicParams::MlKem768X25519(ref params) => {
+        PublicParams::MlKem768X25519(params) => {
             let (sym_alg, plain) = match typ {
                 EskType::V6 => (None, plain),
                 EskType::V3_4 => {
@@ -591,7 +620,7 @@ pub(crate) fn encrypt<R: rand::CryptoRng + rand::Rng, K: KeyDetails>(
             })
         }
         #[cfg(feature = "pqc")]
-        PublicParams::MlKem1024X448(ref params) => {
+        PublicParams::MlKem1024X448(params) => {
             let (sym_alg, plain) = match typ {
                 EskType::V6 => (None, plain),
                 EskType::V3_4 => {
@@ -861,8 +890,8 @@ impl KeyDetails for PubKeyInner {
 
 impl VerifyingKey for PubKeyInner {
     fn verify(&self, hash: HashAlgorithm, hashed: &[u8], sig: &SignatureBytes) -> Result<()> {
-        match self.public_params {
-            PublicParams::RSA(ref params) => {
+        match &self.public_params {
+            PublicParams::RSA(params) => {
                 let sig: &[Mpi] = sig.try_into()?;
 
                 let [sig] = sig else {
@@ -870,9 +899,9 @@ impl VerifyingKey for PubKeyInner {
                 };
                 crypto::rsa::verify(&params.key, hash, hashed, sig.as_ref())
             }
-            PublicParams::EdDSALegacy(ref params) => {
+            PublicParams::EdDSALegacy(params) => {
                 match params {
-                    EddsaLegacyPublicParams::Ed25519 { ref key } => {
+                    EddsaLegacyPublicParams::Ed25519 { key } => {
                         let sig: &[Mpi] = sig.try_into()?;
 
                         let [r, s] = sig else {
@@ -898,14 +927,14 @@ impl VerifyingKey for PubKeyInner {
                     }
                 }
             }
-            PublicParams::Ed25519(ref params) => {
+            PublicParams::Ed25519(params) => {
                 crypto::ed25519::verify(&params.key, hash, hashed, sig.try_into()?)
             }
-            PublicParams::Ed448(ref params) => {
+            PublicParams::Ed448(params) => {
                 crypto::ed448::verify(&params.key, hash, hashed, sig.try_into()?)
             }
             #[cfg(feature = "pqc")]
-            PublicParams::MlDsa65Ed25519(ref params) => crypto::ml_dsa65_ed25519::verify(
+            PublicParams::MlDsa65Ed25519(params) => crypto::ml_dsa65_ed25519::verify(
                 &params.ed25519,
                 &params.ml_dsa,
                 hash,
@@ -913,7 +942,7 @@ impl VerifyingKey for PubKeyInner {
                 sig.try_into()?,
             ),
             #[cfg(feature = "pqc")]
-            PublicParams::MlDsa87Ed448(ref params) => crypto::ml_dsa87_ed448::verify(
+            PublicParams::MlDsa87Ed448(params) => crypto::ml_dsa87_ed448::verify(
                 &params.ed448,
                 &params.ml_dsa,
                 hash,
@@ -921,15 +950,15 @@ impl VerifyingKey for PubKeyInner {
                 sig.try_into()?,
             ),
             #[cfg(feature = "pqc")]
-            PublicParams::SlhDsaShake128s(ref params) => {
+            PublicParams::SlhDsaShake128s(params) => {
                 crypto::slh_dsa_shake128s::verify(&params.key, hash, hashed, sig.try_into()?)
             }
             #[cfg(feature = "pqc")]
-            PublicParams::SlhDsaShake128f(ref params) => {
+            PublicParams::SlhDsaShake128f(params) => {
                 crypto::slh_dsa_shake128f::verify(&params.key, hash, hashed, sig.try_into()?)
             }
             #[cfg(feature = "pqc")]
-            PublicParams::SlhDsaShake256s(ref params) => {
+            PublicParams::SlhDsaShake256s(params) => {
                 crypto::slh_dsa_shake256s::verify(&params.key, hash, hashed, sig.try_into()?)
             }
             PublicParams::X25519 { .. } => {
@@ -938,7 +967,7 @@ impl VerifyingKey for PubKeyInner {
             PublicParams::X448 { .. } => {
                 bail!("X448 can not be used for verify operations");
             }
-            PublicParams::ECDSA(ref params) => {
+            PublicParams::ECDSA(params) => {
                 let sig: &[Mpi] = sig.try_into()?;
 
                 crypto::ecdsa::verify(params, hash, hashed, sig)
@@ -952,10 +981,10 @@ impl VerifyingKey for PubKeyInner {
                 bail!("ML KEM 1024 X448 can not be used for verify operations");
             }
             PublicParams::ECDH(
-                ref params @ EcdhPublicParams::Curve25519Legacy { .. }
-                | ref params @ EcdhPublicParams::P256 { .. }
-                | ref params @ EcdhPublicParams::P384 { .. }
-                | ref params @ EcdhPublicParams::P521 { .. },
+                params @ EcdhPublicParams::Curve25519Legacy { .. }
+                | params @ EcdhPublicParams::P256 { .. }
+                | params @ EcdhPublicParams::P384 { .. }
+                | params @ EcdhPublicParams::P521 { .. },
             ) => {
                 bail!("ECDH ({:?}) can not be used for verify operations", params,);
             }
@@ -966,7 +995,7 @@ impl VerifyingKey for PubKeyInner {
             ) => {
                 bail!("ECDH (unsupported: brainpool) can not be used for verify operations");
             }
-            PublicParams::ECDH(EcdhPublicParams::Unsupported { ref curve, .. }) => {
+            PublicParams::ECDH(EcdhPublicParams::Unsupported { curve, .. }) => {
                 bail!(
                     "ECDH (unsupported: {:?}) can not be used for verify operations",
                     curve,
@@ -975,7 +1004,7 @@ impl VerifyingKey for PubKeyInner {
             PublicParams::Elgamal { .. } => {
                 unimplemented_err!("verify Elgamal");
             }
-            PublicParams::DSA(ref params) => {
+            PublicParams::DSA(params) => {
                 let sig: &[Mpi] = sig.try_into()?;
                 let [r, s] = sig else {
                     bail!("invalid signature: expected 2 values, got {}", sig.len());

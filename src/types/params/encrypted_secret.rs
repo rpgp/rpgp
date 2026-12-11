@@ -2,12 +2,11 @@ use std::{io, io::Write};
 
 use byteorder::WriteBytesExt;
 use bytes::{Buf, Bytes, BytesMut};
-use digest::Digest;
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::{
-    crypto::checksum,
-    errors::{bail, ensure, unsupported_err, InvalidInputSnafu, Result},
+    crypto::{checksum, hash::HashAlgorithm},
+    errors::{InvalidInputSnafu, Result, bail, ensure, unsupported_err},
     ser::Serialize,
     types::*,
 };
@@ -125,11 +124,15 @@ impl EncryptedSecretParams {
         match &self.s2k_params {
             S2kParams::Unprotected => unreachable!(),
             S2kParams::LegacyCfb { sym_alg, iv } => {
-                let key = md5::Md5::digest(pw.read());
+                let s2k = StringToKey::Simple {
+                    hash_alg: HashAlgorithm::Md5,
+                };
+
+                let key = s2k.derive_key(&pw.read(), sym_alg.key_size())?;
 
                 // Decryption
                 let mut plaintext: Zeroizing<Vec<u8>> = self.data.to_vec().into();
-                sym_alg.decrypt_with_iv_regular(&key, iv, &mut plaintext)?;
+                sym_alg.decrypt_with_iv_regular(key.as_ref(), iv, &mut plaintext)?;
 
                 // Checksum
                 if plaintext.len() < 2 {
@@ -262,14 +265,14 @@ impl EncryptedSecretParams {
             S2kParams::Unprotected => {
                 panic!("encrypted secret params should not have an unencrypted identifier")
             }
-            S2kParams::LegacyCfb { ref iv, .. } => {
+            S2kParams::LegacyCfb { iv, .. } => {
                 s2k_writer.write_all(iv)?;
             }
             S2kParams::Aead {
                 sym_alg,
                 aead_mode,
                 s2k,
-                ref nonce,
+                nonce,
             } => {
                 s2k_writer.write_u8((*sym_alg).into())?;
                 s2k_writer.write_u8((*aead_mode).into())?;
@@ -281,16 +284,7 @@ impl EncryptedSecretParams {
 
                 s2k_writer.write_all(nonce)?;
             }
-            S2kParams::Cfb {
-                sym_alg,
-                s2k,
-                ref iv,
-            }
-            | S2kParams::MalleableCfb {
-                sym_alg,
-                s2k,
-                ref iv,
-            } => {
+            S2kParams::Cfb { sym_alg, s2k, iv } | S2kParams::MalleableCfb { sym_alg, s2k, iv } => {
                 s2k_writer.write_u8((*sym_alg).into())?;
 
                 if version == KeyVersion::V6 && matches!(self.s2k_params, S2kParams::Cfb { .. }) {
@@ -324,10 +318,10 @@ impl EncryptedSecretParams {
             S2kParams::Unprotected => {
                 panic!("encrypted secret params should not have an unencrypted identifier")
             }
-            S2kParams::LegacyCfb { ref iv, .. } => {
+            S2kParams::LegacyCfb { iv, .. } => {
                 sum += iv.len();
             }
-            S2kParams::Aead { s2k, ref nonce, .. } => {
+            S2kParams::Aead { s2k, nonce, .. } => {
                 sum += 1 + 1;
 
                 if version == KeyVersion::V6 {
@@ -336,7 +330,7 @@ impl EncryptedSecretParams {
                 sum += s2k.write_len();
                 sum += nonce.len();
             }
-            S2kParams::Cfb { s2k, ref iv, .. } | S2kParams::MalleableCfb { s2k, ref iv, .. } => {
+            S2kParams::Cfb { s2k, iv, .. } | S2kParams::MalleableCfb { s2k, iv, .. } => {
                 sum += 1;
                 if version == KeyVersion::V6 && matches!(self.s2k_params, S2kParams::Cfb { .. }) {
                     sum += 1;

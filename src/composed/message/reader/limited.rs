@@ -10,9 +10,9 @@ pub enum LimitedReader<R: BufRead> {
 impl<R: BufRead> BufRead for LimitedReader<R> {
     fn fill_buf(&mut self) -> io::Result<&[u8]> {
         match self {
-            Self::Fixed { ref mut reader, .. } => reader.fill_buf(),
-            Self::Indeterminate(ref mut r) => r.fill_buf(),
-            Self::Partial(ref mut r) => r.fill_buf(),
+            Self::Fixed { reader, .. } => reader.fill_buf(),
+            Self::Indeterminate(r) => r.fill_buf(),
+            Self::Partial(r) => r.fill_buf(),
         }
     }
 
@@ -21,8 +21,8 @@ impl<R: BufRead> BufRead for LimitedReader<R> {
             Self::Fixed { reader } => {
                 reader.consume(amt);
             }
-            Self::Indeterminate(ref mut r) => r.consume(amt),
-            Self::Partial(ref mut r) => r.consume(amt),
+            Self::Indeterminate(r) => r.consume(amt),
+            Self::Partial(r) => r.consume(amt),
         }
     }
 }
@@ -31,8 +31,8 @@ impl<R: BufRead> Read for LimitedReader<R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         match self {
             Self::Fixed { reader } => reader.read(buf),
-            Self::Indeterminate(ref mut r) => r.read(buf),
-            Self::Partial(ref mut r) => r.read(buf),
+            Self::Indeterminate(r) => r.read(buf),
+            Self::Partial(r) => r.read(buf),
         }
     }
 }

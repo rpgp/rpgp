@@ -12,17 +12,17 @@ use zeroize::{ZeroizeOnDrop, Zeroizing};
 
 #[cfg(feature = "pqc")]
 use crate::crypto::{
-    ml_dsa65_ed25519, ml_dsa87_ed448, ml_kem1024_x448, ml_kem768_x25519, slh_dsa_shake128f,
+    ml_dsa65_ed25519, ml_dsa87_ed448, ml_kem768_x25519, ml_kem1024_x448, slh_dsa_shake128f,
     slh_dsa_shake128s, slh_dsa_shake256s,
 };
 use crate::{
     composed::{PlainSessionKey, RawSessionKey},
     crypto::{
-        aead::AeadAlgorithm, checksum, dsa, ecc_curve::ECCCurve, ecdh, ecdsa, ed25519, ed448,
-        eddsa_legacy, elgamal, public_key::PublicKeyAlgorithm, rsa, sym::SymmetricKeyAlgorithm,
-        x25519, x448, Decryptor,
+        Decryptor, aead::AeadAlgorithm, checksum, dsa, ecc_curve::ECCCurve, ecdh, ecdsa, ed448,
+        ed25519, eddsa_legacy, elgamal, public_key::PublicKeyAlgorithm, rsa,
+        sym::SymmetricKeyAlgorithm, x448, x25519,
     },
-    errors::{bail, ensure, ensure_eq, unimplemented_err, unsupported_err, Result},
+    errors::{Result, bail, ensure, ensure_eq, unimplemented_err, unsupported_err},
     parsing_reader::BufReadParsing,
     ser::Serialize,
     types::{
@@ -424,13 +424,13 @@ impl PlainSecretParams {
         K: KeyDetails,
     {
         let decrypted_key = match (self, values) {
-            (PlainSecretParams::RSA(ref priv_key), PkeskBytes::Rsa { mpi }) => {
+            (PlainSecretParams::RSA(priv_key), PkeskBytes::Rsa { mpi }) => {
                 priv_key.decrypt(&mpi.to_owned())?
             }
             (PlainSecretParams::DSA(_), _) => bail!("DSA is only used for signing"),
             (PlainSecretParams::ECDSA(_), _) => bail!("ECDSA is only used for signing"),
             (
-                PlainSecretParams::ECDH(ref priv_key),
+                PlainSecretParams::ECDH(priv_key),
                 PkeskBytes::Ecdh {
                     public_point,
                     encrypted_session_key,
@@ -486,7 +486,7 @@ impl PlainSecretParams {
             }
 
             (
-                PlainSecretParams::X25519(ref priv_key),
+                PlainSecretParams::X25519(priv_key),
                 PkeskBytes::X25519 {
                     ephemeral,
                     session_key,
@@ -518,7 +518,7 @@ impl PlainSecretParams {
             }
             #[cfg(feature = "pqc")]
             (
-                PlainSecretParams::MlKem768X25519(ref priv_key),
+                PlainSecretParams::MlKem768X25519(priv_key),
                 PkeskBytes::MlKem768X25519 {
                     ecdh_ciphertext: ephemeral,
                     ml_kem_ciphertext,
@@ -553,7 +553,7 @@ impl PlainSecretParams {
             }
             #[cfg(feature = "pqc")]
             (
-                PlainSecretParams::MlKem1024X448(ref priv_key),
+                PlainSecretParams::MlKem1024X448(priv_key),
                 PkeskBytes::MlKem1024X448 {
                     ecdh_ciphertext: ephemeral,
                     ml_kem_ciphertext,
@@ -587,7 +587,7 @@ impl PlainSecretParams {
                 };
             }
             (
-                PlainSecretParams::X448(ref priv_key),
+                PlainSecretParams::X448(priv_key),
                 PkeskBytes::X448 {
                     ephemeral,
                     session_key,
@@ -595,7 +595,7 @@ impl PlainSecretParams {
                 },
             ) => {
                 // Recipient public key (56 bytes)
-                let PublicParams::X448(ref params) = recipient.public_params() else {
+                let PublicParams::X448(params) = recipient.public_params() else {
                     bail!(
                         "Unexpected recipient public_params {:?} for X448",
                         recipient.public_params()

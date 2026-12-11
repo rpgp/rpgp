@@ -39,7 +39,7 @@ impl<R: std::io::Read> NormalizedReader<R> {
 
         // the previous read was guaranteed to have filled up the buffer (otherwise we would have
         // switched to `self.is_done`, so this is the last byte of the previous read.
-        // If this is a CR, it wasn’t handled in the previous call.
+        // If this is a CR, it wasn't handled in the previous call.
         let [.., last_char] = self.in_buffer;
 
         let read = fill_buffer(&mut self.source, &mut self.in_buffer, None)?;
@@ -77,7 +77,7 @@ impl<R: std::io::Read> NormalizedReader<R> {
                 let res = replace_newlines(&edge_case, self.line_break.as_ref());
                 self.replaced.extend_from_slice(&res);
 
-                // We already processed the leading LF in `self.in_buffer`,  so it’s omitted from the final normalization step.
+                // We already processed the leading LF in `self.in_buffer`,  so it's omitted from the final normalization step.
                 start = 1;
             }
             ([CR, _], _) => {
@@ -157,7 +157,7 @@ mod tests {
     use rand_chacha::ChaCha8Rng;
 
     use super::*;
-    use crate::util::test::{check_strings, random_string, ChaosReader};
+    use crate::util::test::{ChaosReader, check_strings, random_string};
 
     #[test]
     fn reader_normalized_lf() {

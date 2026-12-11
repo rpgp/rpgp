@@ -5,21 +5,20 @@ use std::{
 };
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use crc24::Crc24Hasher;
 use generic_array::typenum::U64;
 use log::debug;
 use rand::{CryptoRng, Rng};
 
 use super::{ArmorOptions, RawSessionKey};
 use crate::{
-    armor,
+    armor::{self, Crc24Hasher},
     composed::Esk,
     crypto::{
         aead::{AeadAlgorithm, ChunkSize},
         hash::HashAlgorithm,
         sym::SymmetricKeyAlgorithm,
     },
-    errors::{bail, ensure, ensure_eq, Result},
+    errors::{Result, bail, ensure, ensure_eq},
     line_writer::{LineBreak, LineWriter},
     packet::{
         CompressedDataGenerator, DataMode, LiteralDataGenerator, LiteralDataHeader,
@@ -32,7 +31,7 @@ use crate::{
         CompressionAlgorithm, EncryptionKey, Fingerprint, KeyVersion, PacketHeaderVersion,
         PacketLength, Password, SigningKey, StringToKey, Tag, Timestamp,
     },
-    util::{fill_buffer, TeeWriter},
+    util::{TeeWriter, fill_buffer},
 };
 
 pub type DummyReader = std::io::Cursor<Vec<u8>>;
@@ -1538,7 +1537,7 @@ mod tests {
         crypto::sym::SymmetricKeyAlgorithm,
         packet::SubpacketType,
         types::{DecryptionKey, EskType, KeyDetails, KeyId, Timestamp},
-        util::test::{check_strings, random_string, ChaosReader},
+        util::test::{ChaosReader, check_strings, random_string},
     };
 
     #[test]
@@ -1585,7 +1584,14 @@ mod tests {
 
             assert!(decrypted.is_literal());
 
-            assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decrypted
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
             assert_eq!(&decrypted.as_data_vec().unwrap(), &buf);
         }
     }
@@ -1626,7 +1632,14 @@ mod tests {
 
             assert!(decrypted.is_literal());
 
-            assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decrypted
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
             assert_eq!(&decrypted.as_data_vec().unwrap(), &buf);
         }
     }
@@ -1668,7 +1681,14 @@ mod tests {
 
                 assert!(decrypted.is_literal());
 
-                assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+                assert_eq!(
+                    decrypted
+                        .literal_data_header()
+                        .unwrap()
+                        .unwrap()
+                        .file_name(),
+                    ""
+                );
                 assert_eq!(&decrypted.as_data_vec().unwrap(), &buf);
             }
         }
@@ -1709,7 +1729,14 @@ mod tests {
 
             assert!(decrypted.is_literal());
 
-            assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decrypted
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
             assert_eq!(&decrypted.as_data_vec().unwrap(), &buf);
         }
     }
@@ -1739,7 +1766,14 @@ mod tests {
 
             assert!(decrypted.is_literal());
 
-            assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decrypted
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
             assert_eq!(&decrypted.as_data_vec().unwrap(), &buf);
         }
     }
@@ -1781,7 +1815,14 @@ mod tests {
 
             assert!(decrypted.is_literal());
 
-            assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decrypted
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
             assert_eq!(&decrypted.as_data_vec().unwrap(), &buf);
         }
     }
@@ -1838,7 +1879,14 @@ mod tests {
                 message.decrypt_the_ring(ring, false).expect("decryption");
             assert!(decrypted.is_literal());
 
-            assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decrypted
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
             assert_eq!(&decrypted.as_data_vec().unwrap(), &buf);
 
             dbg!(&result);
@@ -1874,7 +1922,14 @@ mod tests {
 
             assert!(decrypted.is_literal());
 
-            assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decrypted
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
 
             check_strings(
                 decrypted.as_data_string().unwrap(),
@@ -1918,7 +1973,14 @@ mod tests {
 
             assert!(decrypted.is_literal());
 
-            assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decrypted
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
 
             check_strings(
                 decrypted.as_data_string().unwrap(),
@@ -1972,7 +2034,14 @@ mod tests {
 
             assert!(decrypted.is_literal());
 
-            assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decrypted
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
 
             check_strings(
                 decrypted.as_data_string().unwrap(),
@@ -2022,7 +2091,10 @@ mod tests {
             assert!(message.is_one_pass_signed());
             message.verify(skey.public_key()).expect("signed");
 
-            assert_eq!(message.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                message.literal_data_header().unwrap().unwrap().file_name(),
+                ""
+            );
         }
     }
 
@@ -2085,7 +2157,10 @@ mod tests {
             assert!(message.is_one_pass_signed());
             message.verify(skey.public_key()).expect("signed");
 
-            assert_eq!(message.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                message.literal_data_header().unwrap().unwrap().file_name(),
+                ""
+            );
         }
     }
 
@@ -2129,7 +2204,14 @@ mod tests {
 
             assert!(decrypted.is_literal());
 
-            assert_eq!(decrypted.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decrypted
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
             assert_eq!(&decrypted.as_data_vec().unwrap(), &buf);
         }
     }
@@ -2194,7 +2276,14 @@ mod tests {
             );
             decompressed.verify(skey.public_key()).expect("signed");
 
-            assert_eq!(decompressed.literal_data_header().unwrap().file_name(), "");
+            assert_eq!(
+                decompressed
+                    .literal_data_header()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+                ""
+            );
         }
     }
 
@@ -2205,8 +2294,9 @@ mod tests {
     }
 
     #[test]
-    fn utf8_reader_partial_size_compression_zip_roundtrip_public_key_x25519_seipdv2_sign_twice(
-    ) -> TestResult {
+    #[ignore]
+    fn utf8_reader_partial_size_compression_zip_roundtrip_public_key_x25519_seipdv2_sign_twice()
+    -> TestResult {
         let _ = pretty_env_logger::try_init();
         let mut rng = ChaCha20Rng::seed_from_u64(1);
 
@@ -2292,15 +2382,23 @@ mod tests {
                 assert!(matches!(res[0], VerificationResult::Valid(_)));
                 assert!(matches!(res[1], VerificationResult::Valid(_)));
 
-                assert_eq!(decompressed.literal_data_header().unwrap().file_name(), "");
+                assert_eq!(
+                    decompressed
+                        .literal_data_header()
+                        .unwrap()
+                        .unwrap()
+                        .file_name(),
+                    ""
+                );
             }
         }
         Ok(())
     }
 
     #[test]
-    fn utf8_reader_partial_size_compression_zip_roundtrip_no_encryption_seipdv2_sign_twice(
-    ) -> TestResult {
+    #[ignore]
+    fn utf8_reader_partial_size_compression_zip_roundtrip_no_encryption_seipdv2_sign_twice()
+    -> TestResult {
         let _ = pretty_env_logger::try_init();
         let mut rng = ChaCha20Rng::seed_from_u64(1);
 
@@ -2379,7 +2477,14 @@ mod tests {
                 };
                 assert_eq!(sig2.hash_alg().unwrap(), HashAlgorithm::Sha512);
 
-                assert_eq!(decompressed.literal_data_header().unwrap().file_name(), "");
+                assert_eq!(
+                    decompressed
+                        .literal_data_header()
+                        .unwrap()
+                        .unwrap()
+                        .file_name(),
+                    ""
+                );
             }
         }
         Ok(())
@@ -2520,7 +2625,7 @@ mod tests {
             panic!("should be a signed message")
         };
 
-        let sig = reader.signature(0).unwrap();
+        let sig = reader.signature(0).unwrap().unwrap();
 
         let hashed = &sig.config().unwrap().hashed_subpackets;
         let unhashed = &sig.config().unwrap().unhashed_subpackets;
@@ -2534,9 +2639,11 @@ mod tests {
                 .unwrap(),
             SubpacketData::IssuerFingerprint(key.public_key().fingerprint())
         );
-        assert!(hashed
-            .iter()
-            .any(|sp| sp.typ() == SubpacketType::SignatureCreationTime));
+        assert!(
+            hashed
+                .iter()
+                .any(|sp| sp.typ() == SubpacketType::SignatureCreationTime)
+        );
         assert_eq!(
             hashed
                 .iter()

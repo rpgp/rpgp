@@ -3,7 +3,7 @@ use zeroize::ZeroizeOnDrop;
 
 use crate::{
     crypto::ecc_curve::ECCCurve,
-    errors::{bail, Error},
+    errors::{Error, bail},
     ser::Serialize,
     types::EddsaLegacyPublicParams,
 };

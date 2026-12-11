@@ -1,25 +1,25 @@
-use digest::{const_oid::AssociatedOid, Digest};
+use digest::{Digest, const_oid::AssociatedOid};
 use md5::Md5;
 use num_bigint::ModInverse;
 use rand::{CryptoRng, Rng};
 use ripemd::Ripemd160;
 use rsa::{
+    BigUint, RsaPrivateKey, RsaPublicKey,
     pkcs1v15::{Pkcs1v15Encrypt, Signature as RsaSignature, SigningKey, VerifyingKey},
     traits::{PrivateKeyParts, PublicKeyParts},
-    RsaPrivateKey, RsaPublicKey,
 };
 use sha1_checked::Sha1; // not used for hashing, just as a source of the OID
 use sha2::{Sha224, Sha256, Sha384, Sha512};
 use sha3::{Sha3_256, Sha3_512};
 use signature::{
-    hazmat::{PrehashSigner, PrehashVerifier},
     SignatureEncoding,
+    hazmat::{PrehashSigner, PrehashVerifier},
 };
 use zeroize::{ZeroizeOnDrop, Zeroizing};
 
 use crate::{
-    crypto::{hash::HashAlgorithm, Decryptor, Signer},
-    errors::{bail, format_err, unsupported_err, Error, Result},
+    crypto::{Decryptor, Signer, hash::HashAlgorithm},
+    errors::{Error, Result, bail, format_err, unsupported_err},
     ser::Serialize,
     types::{Mpi, PkeskBytes, RsaPublicParams, SignatureBytes},
 };
@@ -79,12 +79,7 @@ impl SecretKey {
         let [p, q, ..] = self.0.primes() else {
             bail!("RSA private key has fewer than two primes");
         };
-        let u = p
-            .clone()
-            .mod_inverse(q)
-            .expect("invalid prime")
-            .to_biguint()
-            .expect("invalid prime");
+        let u = compute_u(p, q)?;
 
         Ok((Mpi::from(d), Mpi::from(p), Mpi::from(q), Mpi::from(u)))
     }
@@ -100,18 +95,20 @@ impl SecretKey {
             bail!("RSA private key has fewer than two primes");
         };
         let d = self.0.d().to_bytes_be();
-        let u = p
-            .clone()
-            .mod_inverse(q)
-            .expect("invalid prime")
-            .to_biguint()
-            .expect("invalid prime")
-            .to_bytes_be();
+        let u = compute_u(p, q)?.to_bytes_be();
         let p = p.to_bytes_be();
         let q = q.to_bytes_be();
 
         Ok((d, p, q, u))
     }
+}
+
+/// Returns `u`, the inverse of `p` modulo `q`.
+fn compute_u(p: &BigUint, q: &BigUint) -> Result<BigUint> {
+    p.clone()
+        .mod_inverse(q)
+        .and_then(|u| u.to_biguint())
+        .ok_or_else(|| format_err!("RSA primes are not coprime"))
 }
 
 impl From<&SecretKey> for RsaPublicParams {

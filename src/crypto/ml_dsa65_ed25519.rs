@@ -4,8 +4,8 @@ use signature::{Signer as _, Verifier};
 use zeroize::ZeroizeOnDrop;
 
 use crate::{
-    crypto::{hash::HashAlgorithm, Signer},
-    errors::{bail, ensure, ensure_eq, Result},
+    crypto::{Signer, hash::HashAlgorithm},
+    errors::{Result, bail, ensure, ensure_eq},
     ser::Serialize,
     types::{MlDsa65Ed25519PublicParams, SignatureBytes},
 };
@@ -137,7 +137,7 @@ pub fn verify(
         bail!("invalid signature length");
     };
     let ed_sig = ed25519_dalek::Signature::try_from(ed_bytes)?;
-    ed_key.verify(hashed, &ed_sig)?;
+    ed_key.verify_strict(hashed, &ed_sig)?;
 
     let ml_sig = ml_bytes.try_into()?;
     ml_dsa_key.verify(hashed, &ml_sig)?;
@@ -147,6 +147,9 @@ pub fn verify(
 
 #[cfg(test)]
 mod tests {
+    use curve25519_dalek::{
+        Scalar, constants::ED25519_BASEPOINT_POINT, edwards::EdwardsPoint, traits::Identity,
+    };
     use proptest::prelude::*;
     use rand::SeedableRng;
     use rand_chacha::ChaCha8Rng;
@@ -165,5 +168,26 @@ mod tests {
                 })
                 .boxed()
         }
+    }
+
+    #[test]
+    fn test_verify_rejects_identity_ed25519_key() {
+        let key = SecretKey::generate(ChaCha8Rng::seed_from_u64(0));
+        let identity = EdwardsPoint::identity().compress();
+        let ed_key = ed25519_dalek::VerifyingKey::from_bytes(identity.as_bytes()).unwrap();
+        let hashed = [0xAB; 32];
+        let s = Scalar::from(12345678901234567890u64);
+        let mut sig = (ED25519_BASEPOINT_POINT * s).compress().to_bytes().to_vec();
+        sig.extend_from_slice(s.as_bytes());
+        sig.extend_from_slice(&key.ml_dsa_sign.sign(&hashed).encode());
+
+        let result = verify(
+            &ed_key,
+            &key.ml_dsa_verify,
+            HashAlgorithm::Sha256,
+            &hashed,
+            &sig,
+        );
+        assert!(result.is_err());
     }
 }

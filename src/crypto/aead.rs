@@ -1,13 +1,13 @@
 use aes::{Aes128, Aes192, Aes256};
 use aes_gcm::{
-    aead::{consts::U12, AeadInPlace, KeyInit},
     Aes128Gcm, Aes256Gcm, AesGcm, Key as GcmKey, Nonce as GcmNonce,
+    aead::{AeadInPlace, KeyInit, consts::U12},
 };
 use bytes::BytesMut;
 use eax::{Eax, Key as EaxKey, Nonce as EaxNonce};
 use generic_array::{
-    typenum::{U15, U16},
     GenericArray,
+    typenum::{U15, U16},
 };
 use num_enum::{FromPrimitive, IntoPrimitive, TryFromPrimitive};
 use ocb3::{Nonce as Ocb3Nonce, Ocb3};

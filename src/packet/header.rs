@@ -5,7 +5,7 @@ use byteorder::{BigEndian, WriteBytesExt};
 use log::debug;
 
 use crate::{
-    errors::{bail, ensure, format_err, Result},
+    errors::{Result, bail, ensure, format_err},
     parsing_reader::BufReadParsing,
     ser::Serialize,
     types::{PacketHeaderVersion, PacketLength, Tag},
@@ -136,7 +136,7 @@ impl PacketHeader {
     /// Returns the packet length as &mut.
     pub(crate) fn packet_length_mut(&mut self) -> &mut PacketLength {
         match self {
-            Self::Old { ref mut length, .. } | Self::New { ref mut length, .. } => length,
+            Self::Old { length, .. } | Self::New { length, .. } => length,
         }
     }
 
@@ -240,7 +240,7 @@ impl Serialize for PacketHeader {
 
 /// Old format packet header ("Legacy format")
 #[bitfield(u8, order = msb, debug = false)]
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(PartialEq, Eq)]
 pub struct OldPacketHeader {
     /// First bit is always 1
     #[bits(1, default = true)]
@@ -271,7 +271,7 @@ impl std::fmt::Debug for OldPacketHeader {
 ///
 /// Ref: <https://www.rfc-editor.org/rfc/rfc9580.html#name-packet-headers>
 #[bitfield(u8, order = msb, debug = false)]
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(PartialEq, Eq)]
 pub struct NewPacketHeader {
     /// First bit is always 1
     #[bits(1, default = true)]

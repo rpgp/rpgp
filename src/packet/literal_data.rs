@@ -8,7 +8,7 @@ use num_enum::{FromPrimitive, IntoPrimitive};
 use proptest::prelude::*;
 
 use crate::{
-    errors::{ensure, Result},
+    errors::{Result, ensure},
     line_writer::LineBreak,
     normalize_lines::normalize_lines,
     packet::{PacketHeader, PacketTrait},
@@ -504,7 +504,7 @@ impl<R: io::Read> LiteralDataGenerator<R> {
 
     pub(crate) fn len(&self) -> Option<u32> {
         match self {
-            Self::Fixed(ref fixed) => Some(fixed.total_len),
+            Self::Fixed(fixed) => Some(fixed.total_len),
             Self::Partial { .. } => None,
         }
     }
@@ -520,8 +520,8 @@ impl<R: io::Read> LiteralDataGenerator<R> {
 impl<R: io::Read> io::Read for LiteralDataGenerator<R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         let read = match self {
-            Self::Fixed(ref mut fixed) => fixed.read(buf)?,
-            Self::Partial(ref mut partial) => partial.read(buf)?,
+            Self::Fixed(fixed) => fixed.read(buf)?,
+            Self::Partial(partial) => partial.read(buf)?,
         };
         Ok(read)
     }
@@ -722,12 +722,13 @@ mod tests {
     use crate::{
         normalize_lines::normalize_lines,
         packet::Packet,
-        util::test::{check_strings, random_string, random_utf8_string, ChaosReader},
+        util::test::{ChaosReader, check_strings, random_string, random_utf8_string},
     };
 
     #[test]
     fn test_utf8_literal() {
-        let slogan = "一门赋予每个人构建可靠且高效软件能力的语言。";
+        // Slogan from https://rust-lang.org/zh-CN/
+        let slogan = "\u{4e00}\u{95e8}\u{8d4b}\u{4e88}\u{6bcf}\u{4e2a}\u{4eba}\u{6784}\u{5efa}\u{53ef}\u{9760}\u{4e14}\u{9ad8}\u{6548}\u{8f6f}\u{4ef6}\u{80fd}\u{529b}\u{7684}\u{8bed}\u{8a00}\u{3002}";
         let literal = LiteralData::from_str("", slogan).unwrap();
         assert!(std::str::from_utf8(&literal.data).unwrap() == slogan);
     }
