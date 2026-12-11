@@ -479,3 +479,34 @@ fn decrypt_forwarded_nist() {
         assert_eq!(decrypted, PLAIN);
     }
 }
+
+#[test]
+fn decrypt_forwarded_nist_requires_opt_in() {
+    for (forwardee_file, msg_file) in [
+        (
+            "tests/forwarding/private_key_v4_forwardee_nist_p384.asc",
+            "tests/forwarding/encrypted_message_v4_forwarded_nist_p384.asc",
+        ),
+        (
+            "tests/forwarding/private_key_v4_forwardee_nist_p521.asc",
+            "tests/forwarding/encrypted_message_v4_forwarded_nist_p521.asc",
+        ),
+    ] {
+        let (forwardee, _) = SignedSecretKey::from_reader_single(
+            File::open(forwardee_file).expect("forwardee file"),
+        )
+        .expect("parse forwardee key");
+
+        assert!(
+            forwardee.secret_subkeys[0]
+                .key
+                .public_key()
+                .is_forwardee_key()
+        );
+
+        let (msg, _) =
+            Message::from_reader(BufReader::new(File::open(msg_file).expect("msg file"))).unwrap();
+
+        assert!(msg.decrypt(&Password::empty(), &forwardee).is_err());
+    }
+}
