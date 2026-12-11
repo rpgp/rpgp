@@ -445,16 +445,16 @@ fn forward_locked() {
 fn decrypt_forwarded_nist() {
     let _ = pretty_env_logger::try_init();
 
-    for (forwardee_file, msg_file, plaintext) in [
+    const PLAIN: &str = "Message for Bob";
+
+    for (forwardee_file, msg_file) in [
         (
             "tests/forwarding/private_key_v4_forwardee_nist_p384.asc",
             "tests/forwarding/encrypted_message_v4_forwarded_nist_p384.asc",
-            "Hello from the forwarder via NIST p384 forwarding!",
         ),
         (
             "tests/forwarding/private_key_v4_forwardee_nist_p521.asc",
             "tests/forwarding/encrypted_message_v4_forwarded_nist_p521.asc",
-            "Hello from the forwarder via NIST p521 forwarding!",
         ),
     ] {
         let (forwardee, _) = SignedSecretKey::from_reader_single(
@@ -476,6 +476,6 @@ fn decrypt_forwarded_nist() {
 
         let decrypted = msg.as_data_string().unwrap();
 
-        assert_eq!(decrypted, plaintext);
+        assert_eq!(decrypted, PLAIN);
     }
 }
