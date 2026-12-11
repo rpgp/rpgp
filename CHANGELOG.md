@@ -2,6 +2,25 @@
 
 All notable changes to rpgp will be documented in this file.
 
+## [0.22.1](https://github.com/rpgp/rpgp/compare/v0.22.0..0.22.1) - 2026-12-11
+
+### 🐛 Bug Fixes
+
+- Ensure Ed25519 verifies signatures strictly - ([665cb29](https://github.com/rpgp/rpgp/commit/665cb291fe4cd1455a4e8148ff75dfec66ca86d0))
+- Strengthen DSA key requirements ([#960](https://github.com/rpgp/rpgp/issues/960)) - ([e193510](https://github.com/rpgp/rpgp/commit/e19351088c76e35f95940fbbf5a3770bd5095d57))
+- Bound armor header and footer parsing - ([b6567de](https://github.com/rpgp/rpgp/commit/b6567de343786dcf1b32b5ffa305497322a38b77))
+- Armor: handle header split across read boundaries - ([d76cf8e](https://github.com/rpgp/rpgp/commit/d76cf8eee2e63f3dd7cf5effe966728fe0a4e62e))
+- Accept armor headers only at the start of a line - ([ff6a2b6](https://github.com/rpgp/rpgp/commit/ff6a2b6611c6de8367efb47c63c07beb0798d729))
+
+### 🧪 Testing
+
+- Run slow tests in release mode - ([937defa](https://github.com/rpgp/rpgp/commit/937defa5ea1de0516749e9f54943029ff5288981))
+
+### ⚙️ Miscellaneous Tasks
+
+- Bump serde-json - ([66854fc](https://github.com/rpgp/rpgp/commit/66854fc5447514a176680ece90e10398f1d60faf))
+- Drop yanked serde deps - ([87b862c](https://github.com/rpgp/rpgp/commit/87b862cfec13fa9c0e00a252bdfd56edce6bc1f1))
+
 ## [0.22.0](https://github.com/rpgp/rpgp/compare/v0.21.1..0.22.0) - 2026-12-07
 
 ### ⛰️  Features
