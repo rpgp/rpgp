@@ -14,7 +14,11 @@ use crate::{
     },
     errors::{Error, Result, bail, ensure, ensure_eq, unsupported_err},
     ser::Serialize,
-    types::{EcdhPublicParams, Mpi, PkeskBytes, ecdh::EcdhKdfType, pad_key},
+    types::{
+        EcdhPublicParams, Mpi, PkeskBytes,
+        ecdh::{EcdhKdfType, EcdhPublicParamsCurve},
+        pad_key,
+    },
 };
 
 /// 20 octets representing "Anonymous Sender    ".
@@ -126,37 +130,33 @@ impl TryFrom<&SecretKey> for EcdhPublicParams {
         let hash = curve.hash_algo()?;
         let alg_sym = curve.sym_algo()?;
 
-        match value {
-            SecretKey::Curve25519Legacy(key) => Ok(Self::Curve25519Legacy {
+        let curve_params = match value {
+            SecretKey::Curve25519Legacy(key) => EcdhPublicParamsCurve::Curve25519Legacy {
                 p: PublicKey::from(&key.0),
-                hash,
-                alg_sym,
-                ecdh_kdf_type: EcdhKdfType::Native,
-            }),
-            SecretKey::P256 { secret } => Ok(Self::P256 {
+            },
+            SecretKey::P256 { secret } => EcdhPublicParamsCurve::P256 {
                 p: secret.public_key(),
-                hash,
-                alg_sym,
-            }),
-            SecretKey::P384 { secret } => Ok(Self::P384 {
+            },
+            SecretKey::P384 { secret } => EcdhPublicParamsCurve::P384 {
                 p: secret.public_key(),
-                hash,
-                alg_sym,
-                ecdh_kdf_type: EcdhKdfType::Native,
-            }),
-            SecretKey::P521 { secret } => Ok(Self::P521 {
+            },
+            SecretKey::P521 { secret } => EcdhPublicParamsCurve::P521 {
                 p: secret.public_key(),
-                hash,
-                alg_sym,
-                ecdh_kdf_type: EcdhKdfType::Native,
-            }),
+            },
             SecretKey::Unsupported { curve, .. } => {
                 bail!(
                     "Can't transform ecdh::SecretKey ({:?}) into EcdhPublicParams",
                     curve
                 )
             }
-        }
+        };
+
+        Ok(Self {
+            curve_params,
+            hash,
+            alg_sym,
+            ecdh_kdf_type: EcdhKdfType::Native,
+        })
     }
 }
 
@@ -185,26 +185,26 @@ impl SecretKey {
     }
 
     pub(crate) fn try_from_mpi(pub_params: &EcdhPublicParams, d: Mpi) -> Result<Self> {
-        match pub_params {
-            EcdhPublicParams::Curve25519Legacy { .. } => {
+        match &pub_params.curve_params {
+            EcdhPublicParamsCurve::Curve25519Legacy { .. } => {
                 let key = Curve25519Legacy::try_from_bytes_rev(d.as_ref())?;
                 Ok(SecretKey::Curve25519Legacy(key))
             }
-            EcdhPublicParams::P256 { .. } => {
+            EcdhPublicParamsCurve::P256 { .. } => {
                 const SIZE: usize = ECCCurve::P256.secret_key_length();
                 let raw = pad_key::<SIZE>(d.as_ref())?;
                 let secret = elliptic_curve::SecretKey::<p256::NistP256>::from_bytes(&raw.into())?;
 
                 Ok(SecretKey::P256 { secret })
             }
-            EcdhPublicParams::P384 { .. } => {
+            EcdhPublicParamsCurve::P384 { .. } => {
                 const SIZE: usize = ECCCurve::P384.secret_key_length();
                 let raw = pad_key::<SIZE>(d.as_ref())?;
                 let secret = elliptic_curve::SecretKey::<p384::NistP384>::from_bytes(&raw.into())?;
 
                 Ok(SecretKey::P384 { secret })
             }
-            EcdhPublicParams::P521 { .. } => {
+            EcdhPublicParamsCurve::P521 { .. } => {
                 const SIZE: usize = ECCCurve::P521.secret_key_length();
                 let raw = pad_key::<SIZE>(d.as_ref())?;
                 let arr = Array::<u8, cipher::typenum::U66>::from(raw);
@@ -212,10 +212,10 @@ impl SecretKey {
 
                 Ok(SecretKey::P521 { secret })
             }
-            EcdhPublicParams::Brainpool256 { .. }
-            | EcdhPublicParams::Brainpool384 { .. }
-            | EcdhPublicParams::Brainpool512 { .. }
-            | EcdhPublicParams::Unsupported { .. } => {
+            EcdhPublicParamsCurve::Brainpool256 { .. }
+            | EcdhPublicParamsCurve::Brainpool384 { .. }
+            | EcdhPublicParamsCurve::Brainpool512 { .. }
+            | EcdhPublicParamsCurve::Unsupported { .. } => {
                 let curve = pub_params.curve();
                 let mpi_data = BytesMut::from(d.as_ref());
                 Ok(SecretKey::Unsupported { curve, mpi_data })
@@ -603,19 +603,14 @@ pub fn encrypt<R: CryptoRng + ?Sized>(
         MAX_SIZE
     );
 
-    let (encoded_public, shared_secret, hash, alg_sym) = match params {
-        EcdhPublicParams::Curve25519Legacy {
-            p,
-            hash,
-            alg_sym,
-            ecdh_kdf_type,
-        } => {
-            ensure_eq!(
-                ecdh_kdf_type,
-                &EcdhKdfType::Native,
-                "ecdh_kdf_type must be Native"
-            );
+    ensure_eq!(
+        params.ecdh_kdf_type,
+        EcdhKdfType::Native,
+        "ecdh_kdf_type must be Native"
+    );
 
+    let (encoded_public, shared_secret, hash, alg_sym) = match &params.curve_params {
+        EcdhPublicParamsCurve::Curve25519Legacy { p } => {
             let their_public = p;
             let mut our_secret_key_bytes =
                 Zeroizing::new([0u8; ECCCurve::Curve25519Legacy.secret_key_length()]);
@@ -636,43 +631,21 @@ pub fn encrypt<R: CryptoRng + ?Sized>(
             (
                 encoded_public,
                 shared_secret.as_bytes().to_vec(),
-                hash,
-                alg_sym,
+                params.hash,
+                params.alg_sym,
             )
         }
-        EcdhPublicParams::P256 { p, hash, alg_sym } => {
+        EcdhPublicParamsCurve::P256 { p } => {
             let (public, secret) = derive_shared_secret_encryption::<p256::NistP256, R>(rng, p)?;
-            (public, secret, hash, alg_sym)
+            (public, secret, params.hash, params.alg_sym)
         }
-        EcdhPublicParams::P384 {
-            p,
-            hash,
-            alg_sym,
-            ecdh_kdf_type,
-        } => {
-            ensure_eq!(
-                ecdh_kdf_type,
-                &EcdhKdfType::Native,
-                "ecdh_kdf_type must be Native"
-            );
-
+        EcdhPublicParamsCurve::P384 { p } => {
             let (public, secret) = derive_shared_secret_encryption::<p384::NistP384, R>(rng, p)?;
-            (public, secret, hash, alg_sym)
+            (public, secret, params.hash, params.alg_sym)
         }
-        EcdhPublicParams::P521 {
-            p,
-            hash,
-            alg_sym,
-            ecdh_kdf_type,
-        } => {
-            ensure_eq!(
-                ecdh_kdf_type,
-                &EcdhKdfType::Native,
-                "ecdh_kdf_type must be Native"
-            );
-
+        EcdhPublicParamsCurve::P521 { p } => {
             let (public, secret) = derive_shared_secret_encryption::<p521::NistP521, R>(rng, p)?;
-            (public, secret, hash, alg_sym)
+            (public, secret, params.hash, params.alg_sym)
         }
         _ => unsupported_err!("{:?} for ECDH", params),
     };
@@ -680,17 +653,17 @@ pub fn encrypt<R: CryptoRng + ?Sized>(
     // Implementations MUST NOT use MD5, SHA-1, or RIPEMD-160 as a hash function in an ECDH KDF.
     // (See https://www.rfc-editor.org/rfc/rfc9580.html#section-9.5-3)
     ensure!(
-        *hash != HashAlgorithm::Md5
-            && *hash != HashAlgorithm::Sha1
-            && *hash != HashAlgorithm::Ripemd160,
+        hash != HashAlgorithm::Md5
+            && hash != HashAlgorithm::Sha1
+            && hash != HashAlgorithm::Ripemd160,
         "{:?} is not a legal hash function for ECDH KDF",
         hash
     );
 
-    let param = build_ecdh_param(&params.curve().oid(), *alg_sym, *hash, fingerprint);
+    let param = build_ecdh_param(&params.curve().oid(), alg_sym, hash, fingerprint);
 
     // Perform key derivation
-    let z = kdf(*hash, &shared_secret, alg_sym.key_size(), &param)?;
+    let z = kdf(hash, &shared_secret, alg_sym.key_size(), &param)?;
 
     // Pad plaintext
     let plain_padded = pad(plain);
@@ -747,8 +720,10 @@ mod tests {
 
     #[test]
     fn encrypt_to_small_order_point_fails() {
-        let params = EcdhPublicParams::Curve25519Legacy {
-            p: PublicKey::from([0u8; 32]),
+        let params = EcdhPublicParams {
+            curve_params: EcdhPublicParamsCurve::Curve25519Legacy {
+                p: PublicKey::from([0u8; 32]),
+            },
             hash: HashAlgorithm::Sha256,
             alg_sym: SymmetricKeyAlgorithm::AES128,
             ecdh_kdf_type: EcdhKdfType::Native,

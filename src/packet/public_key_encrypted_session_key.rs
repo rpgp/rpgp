@@ -311,7 +311,7 @@ impl PublicKeyEncryptedSessionKey {
         forwardee: &K,
         proxy_parameter: crate::types::ForwardingProxyParameter,
     ) -> Result<Self> {
-        use crate::types::{EcdhKdfType, EcdhPublicParams, Mpi};
+        use crate::types::{EcdhKdfType, Mpi, ecdh::EcdhPublicParamsCurve};
 
         let PublicKeyEncryptedSessionKey::V3 {
             packet_header,
@@ -331,9 +331,15 @@ impl PublicKeyEncryptedSessionKey {
         );
 
         // Check that the forwardee key uses ECDH/curve 25519
-        let PublicParams::ECDH(EcdhPublicParams::Curve25519Legacy { ecdh_kdf_type, .. }) =
-            forwardee.public_params()
-        else {
+        let Some(ecdh_kdf_type) = (if let PublicParams::ECDH(ecdh) = forwardee.public_params()
+            && matches!(
+                ecdh.curve_params,
+                EcdhPublicParamsCurve::Curve25519Legacy { .. }
+            ) {
+            Some(ecdh.ecdh_kdf_type)
+        } else {
+            None
+        }) else {
             bail!("Only forwardees using ECDH/Curve25519 are supported right now");
         };
 
