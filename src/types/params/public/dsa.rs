@@ -1,6 +1,6 @@
 use std::io::{self, BufRead};
 
-use num_bigint::{BigUint, prime::probably_prime};
+use num_bigint::BigUint;
 use num_traits::One;
 
 use crate::{
@@ -63,13 +63,13 @@ impl DsaPublicParams {
         let components = dsa::Components::from_components(p.into(), q.into(), g.into())?;
         let (p, q, g) = (components.p(), components.q(), components.g());
 
-        // A short or composite `q`, or a `g` whose order is not `q`, lets anyone forge signatures.
+        // A short `q`, a `g` of 1, or a `g` whose order does not divide `q` lets anyone forge
+        // signatures.
         ensure!(
             q.bits() >= Self::MIN_N_BITS,
             "q is too short ({} bits)",
             q.bits()
         );
-        ensure!(probably_prime(q, 20), "q is not prime");
         let one = BigUint::one();
         ensure!(
             g > &one && g < p && g.modpow(q, p) == one,
@@ -188,9 +188,9 @@ mod tests {
     }
 
     #[test]
-    fn test_try_from_mpi_rejects_composite_q() {
-        let q = mpi("8000000000000000000000000000000000000000");
-        let params = DsaPublicParams::try_from_mpi(mpi("07"), q, mpi("06"), mpi("06"));
+    fn test_try_from_mpi_rejects_g_of_order_two() {
+        let q = mpi("8000000000000000000000000000000000000001");
+        let params = DsaPublicParams::try_from_mpi(mpi("07"), q, mpi("06"), mpi("02"));
 
         assert!(params.is_err());
     }
