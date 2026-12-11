@@ -265,7 +265,7 @@ jobs:
         args: --all-features --all-targets --tests --bins --examples --benches
 
   codespell:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     steps:
       - uses: actions/checkout@v2
         with:
