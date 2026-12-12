@@ -641,6 +641,35 @@ fn test_invalid_partial_messages() {
 }
 
 #[test]
+fn test_truncated_trailing_packet_header() {
+    pretty_env_logger::try_init().ok();
+
+    // A valid literal message (`cb0b62000000000068656c6c6f`), followed by a
+    // truncated packet header: 0xC2 = tag 2 (Signature), new format, one-octet
+    // length, but the length octet is missing.
+    let mut bytes = hex::decode("cb0b62000000000068656c6c6f").unwrap();
+    bytes.push(0xC2);
+
+    let mut msg = Message::from_bytes(&bytes[..]).expect("parse message");
+    let err = msg.as_data_vec().unwrap_err();
+    assert!(
+        err.to_string().contains("unexpected trailing"),
+        "found error: {err}"
+    );
+
+    // A complete trailing packet (`0xC2 0x00`) is rejected as well.
+    let mut bytes = hex::decode("cb0b62000000000068656c6c6f").unwrap();
+    bytes.extend_from_slice(&[0xC2, 0x00]);
+
+    let mut msg = Message::from_bytes(&bytes[..]).expect("parse message");
+    let err = msg.as_data_vec().unwrap_err();
+    assert!(
+        err.to_string().contains("unexpected trailing"),
+        "found error: {err}"
+    );
+}
+
+#[test]
 fn test_invalid_multi_message() {
     pretty_env_logger::try_init().ok();
 
