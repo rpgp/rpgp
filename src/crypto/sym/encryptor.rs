@@ -10,6 +10,7 @@ use idea::Idea;
 use log::debug;
 use rand::{CryptoRng, Rng};
 use sha1::{Digest, Sha1};
+use sm4::Sm4;
 use twofish::Twofish;
 
 use crate::{
@@ -35,6 +36,7 @@ where
     Camellia128(StreamEncryptorInner<Camellia128, R>),
     Camellia192(StreamEncryptorInner<Camellia192, R>),
     Camellia256(StreamEncryptorInner<Camellia256, R>),
+    Sm4(StreamEncryptorInner<Sm4, R>),
 }
 
 impl<R: std::io::Read> StreamEncryptor<R> {
@@ -81,6 +83,9 @@ impl<R: std::io::Read> StreamEncryptor<R> {
             SymmetricKeyAlgorithm::Camellia256 => Ok(StreamEncryptor::Camellia256(
                 StreamEncryptorInner::new(rng, plaintext, key)?,
             )),
+            SymmetricKeyAlgorithm::Sm4 => Ok(StreamEncryptor::Sm4(StreamEncryptorInner::new(
+                rng, plaintext, key,
+            )?)),
             SymmetricKeyAlgorithm::Private10 | SymmetricKeyAlgorithm::Other(_) => {
                 unsupported_err!("SymmetricKeyAlgorithm {:?}")
             }
@@ -105,6 +110,7 @@ where
             Self::Camellia128(i) => i.read(buf),
             Self::Camellia192(i) => i.read(buf),
             Self::Camellia256(i) => i.read(buf),
+            Self::Sm4(i) => i.read(buf),
         }
     }
 
@@ -121,6 +127,7 @@ where
             Self::Camellia128(i) => i.read_to_end(buf),
             Self::Camellia192(i) => i.read_to_end(buf),
             Self::Camellia256(i) => i.read_to_end(buf),
+            Self::Sm4(i) => i.read_to_end(buf),
         }
     }
 }

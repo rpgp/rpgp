@@ -5,6 +5,7 @@ use md5::Md5;
 use num_enum::{FromPrimitive, IntoPrimitive};
 use ripemd::Ripemd160;
 use sha1_checked::{CollisionResult, Sha1};
+use sm3::Sm3;
 use snafu::Snafu;
 
 use super::checksum::Sha1HashCollision;
@@ -41,6 +42,16 @@ pub enum HashAlgorithm {
     Sha3_256 = 12,
     #[display("SHA3-512")]
     Sha3_512 = 14,
+
+    /// SM3 hash algorithm.
+    ///
+    /// Defined in GB/T 32905-2016 / ISO/IEC 10118-3.
+    ///
+    /// Note: there is no IANA-assigned OpenPGP algorithm ID for SM3 yet
+    /// (see draft-liu-sm-for-openpgp, which uses a placeholder). The ID below
+    /// is taken from the private/experimental range and is subject to change.
+    #[display("SM3")]
+    Sm3 = 100,
 
     /// Do not use, just for compatibility with GnuPG.
     Private10 = 110,
@@ -79,6 +90,10 @@ impl KnownDigest for sha3::Sha3_512 {
     const HASH_ALGORITHM: HashAlgorithm = HashAlgorithm::Sha3_512;
 }
 
+impl KnownDigest for sm3::Sm3 {
+    const HASH_ALGORITHM: HashAlgorithm = HashAlgorithm::Sm3;
+}
+
 impl FromStr for HashAlgorithm {
     type Err = ();
 
@@ -94,6 +109,7 @@ impl FromStr for HashAlgorithm {
             "sha224" => Ok(Self::Sha224),
             "sha3-256" => Ok(Self::Sha3_256),
             "sha3-512" => Ok(Self::Sha3_512),
+            "sm3" => Ok(Self::Sm3),
             "private10" => Ok(Self::Private10),
             _ => Err(()),
         }
@@ -118,6 +134,7 @@ impl HashAlgorithm {
             Self::Sha512 => Some(32),
             Self::Sha3_256 => Some(16),
             Self::Sha3_512 => Some(32),
+            Self::Sm3 => Some(16),
             _ => None,
         }
     }
@@ -159,6 +176,7 @@ impl HashAlgorithm {
             HashAlgorithm::Sha224 => Ok(Box::<sha2::Sha224>::default()),
             HashAlgorithm::Sha3_256 => Ok(Box::<sha3::Sha3_256>::default()),
             HashAlgorithm::Sha3_512 => Ok(Box::<sha3::Sha3_512>::default()),
+            HashAlgorithm::Sm3 => Ok(Box::<Sm3>::default()),
             _ => Err(UnsupportedSnafu { alg: self }.build()),
         }
     }
@@ -182,6 +200,7 @@ impl HashAlgorithm {
             HashAlgorithm::Sha224 => sha2::Sha224::digest(data).to_vec(),
             HashAlgorithm::Sha3_256 => sha3::Sha3_256::digest(data).to_vec(),
             HashAlgorithm::Sha3_512 => sha3::Sha3_512::digest(data).to_vec(),
+            HashAlgorithm::Sm3 => sm3::Sm3::digest(data).to_vec(),
             _ => return Err(UnsupportedSnafu { alg: self }.build()),
         };
         Ok(res)
@@ -201,6 +220,7 @@ impl HashAlgorithm {
             HashAlgorithm::Sha224 => <sha2::Sha224 as Digest>::output_size(),
             HashAlgorithm::Sha3_256 => <sha3::Sha3_256 as Digest>::output_size(),
             HashAlgorithm::Sha3_512 => <sha3::Sha3_512 as Digest>::output_size(),
+            HashAlgorithm::Sm3 => <Sm3 as Digest>::output_size(),
             _ => return None,
         };
         Some(size)
@@ -218,5 +238,23 @@ mod tests {
         assert_eq!(HashAlgorithm::Sha256.to_string(), "SHA256".to_string());
 
         assert_eq!(HashAlgorithm::Sha3_512, "SHA3-512".parse().unwrap());
+    }
+
+    #[test]
+    fn test_display_parse_sm3() {
+        assert_eq!(HashAlgorithm::Sm3.to_string(), "SM3".to_string());
+        assert_eq!(HashAlgorithm::Sm3, "SM3".parse().unwrap());
+        assert_eq!(HashAlgorithm::Sm3, "sm3".parse().unwrap());
+    }
+
+    #[test]
+    fn test_sm3_digest() {
+        // SM3("abc") = 66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0
+        let expected =
+            hex::decode("66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0")
+                .unwrap();
+        assert_eq!(HashAlgorithm::Sm3.digest(b"abc").unwrap(), expected);
+        assert_eq!(HashAlgorithm::Sm3.digest_size(), Some(32));
+        assert_eq!(HashAlgorithm::Sm3.salt_len(), Some(16));
     }
 }

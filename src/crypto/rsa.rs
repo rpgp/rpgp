@@ -183,6 +183,7 @@ impl Signer for SecretKey {
             HashAlgorithm::Sha512 => sign_int::<Sha512>(self.0.clone(), digest),
             HashAlgorithm::Sha3_256 => sign_int::<Sha3_256>(self.0.clone(), digest),
             HashAlgorithm::Sha3_512 => sign_int::<Sha3_512>(self.0.clone(), digest),
+            HashAlgorithm::Sm3 => unsupported_err!("Hash algorithm SM3 is not supported for RSA"),
             HashAlgorithm::Private10 => unsupported_err!("Private10 should not be used"),
             HashAlgorithm::Other(o) => unsupported_err!("Hash algorithm {} is unsupported", o),
         }?;
@@ -256,6 +257,7 @@ pub fn verify(
         HashAlgorithm::Sha512 => verify_int::<Sha512>(key, hashed, &signature),
         HashAlgorithm::Sha3_256 => verify_int::<Sha3_256>(key, hashed, &signature),
         HashAlgorithm::Sha3_512 => verify_int::<Sha3_512>(key, hashed, &signature),
+        HashAlgorithm::Sm3 => unsupported_err!("Hash algorithm SM3 is not supported for RSA"),
         HashAlgorithm::Private10 => unsupported_err!("Private10 should not be used"),
         HashAlgorithm::Other(o) => unsupported_err!("Hash algorithm {} is unsupported", o),
     }

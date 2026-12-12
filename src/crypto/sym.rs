@@ -9,6 +9,7 @@ use idea::Idea;
 use log::debug;
 use num_enum::{FromPrimitive, IntoPrimitive};
 use rand::CryptoRng;
+use sm4::Sm4;
 use twofish::Twofish;
 use zeroize::Zeroizing;
 
@@ -133,6 +134,14 @@ pub enum SymmetricKeyAlgorithm {
     Camellia192 = 12,
     /// [Camellia](https://tools.ietf.org/html/rfc5581#section-3) with 256-bit key
     Camellia256 = 13,
+    /// SM4 block cipher with 128-bit key.
+    ///
+    /// Defined in GB/T 32907-2016 / ISO/IEC 18033-3.
+    ///
+    /// Note: there is no IANA-assigned OpenPGP algorithm ID for SM4 yet
+    /// (see draft-liu-sm-for-openpgp, which uses a placeholder). The ID below
+    /// is taken from the private/experimental range and is subject to change.
+    Sm4 = 100,
     Private10 = 110,
 
     #[num_enum(catch_all)]
@@ -165,6 +174,7 @@ impl SymmetricKeyAlgorithm {
             SymmetricKeyAlgorithm::Camellia128 => 16,
             SymmetricKeyAlgorithm::Camellia192 => 16,
             SymmetricKeyAlgorithm::Camellia256 => 16,
+            SymmetricKeyAlgorithm::Sm4 => 16,
             SymmetricKeyAlgorithm::Private10 | SymmetricKeyAlgorithm::Other(_) => 0,
         }
     }
@@ -191,6 +201,7 @@ impl SymmetricKeyAlgorithm {
             SymmetricKeyAlgorithm::Camellia128 => 16,
             SymmetricKeyAlgorithm::Camellia192 => 24,
             SymmetricKeyAlgorithm::Camellia256 => 32,
+            SymmetricKeyAlgorithm::Sm4 => 16,
 
             SymmetricKeyAlgorithm::Private10 | SymmetricKeyAlgorithm::Other(_) => 0,
         }
@@ -308,6 +319,9 @@ impl SymmetricKeyAlgorithm {
             SymmetricKeyAlgorithm::Camellia256 => {
                 decrypt::<Camellia256>(key, iv_vec, encrypted_prefix, encrypted_data)?
             }
+            SymmetricKeyAlgorithm::Sm4 => {
+                decrypt::<Sm4>(key, iv_vec, encrypted_prefix, encrypted_data)?
+            }
             SymmetricKeyAlgorithm::Private10 | SymmetricKeyAlgorithm::Other(_) => {
                 unimplemented_err!("SymmetricKeyAlgorithm {} is unsupported", u8::from(self))
             }
@@ -368,6 +382,9 @@ impl SymmetricKeyAlgorithm {
             SymmetricKeyAlgorithm::Camellia256 => {
                 decrypt_resync::<Camellia256>(key, iv_vec, encrypted_prefix, encrypted_data)?
             }
+            SymmetricKeyAlgorithm::Sm4 => {
+                decrypt_resync::<Sm4>(key, iv_vec, encrypted_prefix, encrypted_data)?
+            }
             SymmetricKeyAlgorithm::Private10 | SymmetricKeyAlgorithm::Other(_) => {
                 unimplemented_err!("SymmetricKeyAlgorithm {} is unsupported", u8::from(self))
             }
@@ -420,6 +437,9 @@ impl SymmetricKeyAlgorithm {
             }
             SymmetricKeyAlgorithm::Camellia256 => {
                 Decryptor::<Camellia256>::new_from_slices(key, iv_vec)?.decrypt(ciphertext);
+            }
+            SymmetricKeyAlgorithm::Sm4 => {
+                Decryptor::<Sm4>::new_from_slices(key, iv_vec)?.decrypt(ciphertext);
             }
             SymmetricKeyAlgorithm::Private10 | SymmetricKeyAlgorithm::Other(_) => {
                 unimplemented_err!("SymmetricKeyAlgorithm {} is unsupported", u8::from(self))
@@ -612,6 +632,9 @@ impl SymmetricKeyAlgorithm {
                 SymmetricKeyAlgorithm::Camellia256 => {
                     encrypt::<Camellia256>(key, iv_vec, prefix, data)?;
                 }
+                SymmetricKeyAlgorithm::Sm4 => {
+                    encrypt::<Sm4>(key, iv_vec, prefix, data)?;
+                }
                 SymmetricKeyAlgorithm::Private10 | SymmetricKeyAlgorithm::Other(_) => {
                     bail!("SymmetricKeyAlgorithm {} is unsupported", u8::from(self))
                 }
@@ -670,6 +693,9 @@ impl SymmetricKeyAlgorithm {
                 SymmetricKeyAlgorithm::Camellia256 => {
                     encrypt_resync::<Camellia256>(key, iv_vec, prefix, data)?;
                 }
+                SymmetricKeyAlgorithm::Sm4 => {
+                    encrypt_resync::<Sm4>(key, iv_vec, prefix, data)?;
+                }
                 SymmetricKeyAlgorithm::Private10 | SymmetricKeyAlgorithm::Other(_) => {
                     bail!("SymmetricKeyAlgorithm {} is unsupported", u8::from(self))
                 }
@@ -722,6 +748,9 @@ impl SymmetricKeyAlgorithm {
             }
             SymmetricKeyAlgorithm::Camellia256 => {
                 Encryptor::<Camellia256>::new_from_slices(key, iv_vec)?.encrypt(plaintext);
+            }
+            SymmetricKeyAlgorithm::Sm4 => {
+                Encryptor::<Sm4>::new_from_slices(key, iv_vec)?.encrypt(plaintext);
             }
             SymmetricKeyAlgorithm::Private10 | SymmetricKeyAlgorithm::Other(_) => {
                 unimplemented_err!("SymmetricKeyAlgorithm {} is unsupported", u8::from(self))
@@ -970,6 +999,27 @@ mod tests {
         roundtrip_unprotected_camellia256,
         SymmetricKeyAlgorithm::Camellia256
     );
+
+    roundtrip_protected!(roundtrip_protected_sm4, SymmetricKeyAlgorithm::Sm4);
+    roundtrip_unprotected!(roundtrip_unprotected_sm4, SymmetricKeyAlgorithm::Sm4);
+
+    #[test]
+    fn sm4_roundtrip() {
+        let key = [0x01u8; 16];
+        let data = b"Hello SM4 OpenPGP CFB roundtrip!";
+        let mut rng = ChaCha8Rng::seed_from_u64(8);
+        let ciphertext = SymmetricKeyAlgorithm::Sm4
+            .encrypt(&mut rng, &key, data)
+            .unwrap();
+
+        let mut ciphertext = ciphertext;
+        let mut plaintext = ciphertext.split_off(SymmetricKeyAlgorithm::Sm4.cfb_prefix_size());
+        let mut prefix = ciphertext;
+        SymmetricKeyAlgorithm::Sm4
+            .decrypt(&key, &mut prefix, &mut plaintext)
+            .unwrap();
+        assert_eq!(plaintext.as_slice(), data);
+    }
 
     #[test]
     pub fn decrypt_without_enough_ciphertext() {

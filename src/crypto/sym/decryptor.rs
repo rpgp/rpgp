@@ -19,6 +19,7 @@ use des::TdesEde3;
 use idea::Idea;
 use log::debug;
 use sha1::{Digest, Sha1};
+use sm4::Sm4;
 use subtle::ConstantTimeEq;
 use twofish::Twofish;
 use zeroize::Zeroizing;
@@ -51,6 +52,7 @@ where
     Camellia128(StreamDecryptorInner<Camellia128, R>),
     Camellia192(StreamDecryptorInner<Camellia192, R>),
     Camellia256(StreamDecryptorInner<Camellia256, R>),
+    Sm4(StreamDecryptorInner<Sm4, R>),
 }
 
 impl<R> BufRead for StreamDecryptor<R>
@@ -70,6 +72,7 @@ where
             Self::Camellia128(i) => i.fill_buf(),
             Self::Camellia192(i) => i.fill_buf(),
             Self::Camellia256(i) => i.fill_buf(),
+            Self::Sm4(i) => i.fill_buf(),
         }
     }
 
@@ -86,6 +89,7 @@ where
             Self::Camellia128(i) => i.consume(amt),
             Self::Camellia192(i) => i.consume(amt),
             Self::Camellia256(i) => i.consume(amt),
+            Self::Sm4(i) => i.consume(amt),
         }
     }
 }
@@ -107,6 +111,7 @@ where
             Self::Camellia128(i) => i.read(buf),
             Self::Camellia192(i) => i.read(buf),
             Self::Camellia256(i) => i.read(buf),
+            Self::Sm4(i) => i.read(buf),
         }
     }
     fn read_to_end(&mut self, buf: &mut Vec<u8>) -> io::Result<usize> {
@@ -122,6 +127,7 @@ where
             Self::Camellia128(i) => i.read_to_end(buf),
             Self::Camellia192(i) => i.read_to_end(buf),
             Self::Camellia256(i) => i.read_to_end(buf),
+            Self::Sm4(i) => i.read_to_end(buf),
         }
     }
 }
@@ -180,6 +186,12 @@ where
             SymmetricKeyAlgorithm::Camellia256 => Ok(StreamDecryptor::Camellia256(
                 StreamDecryptorInner::new(protected, seipdv1_read_mode, ciphertext, key)?,
             )),
+            SymmetricKeyAlgorithm::Sm4 => Ok(StreamDecryptor::Sm4(StreamDecryptorInner::new(
+                protected,
+                seipdv1_read_mode,
+                ciphertext,
+                key,
+            )?)),
             SymmetricKeyAlgorithm::Private10 | SymmetricKeyAlgorithm::Other(_) => {
                 bail!("SymmetricKeyAlgorithm {} is unsupported", u8::from(alg))
             }
@@ -199,6 +211,7 @@ where
             Self::Camellia128(i) => i.into_inner(),
             Self::Camellia192(i) => i.into_inner(),
             Self::Camellia256(i) => i.into_inner(),
+            Self::Sm4(i) => i.into_inner(),
         }
     }
 
@@ -215,6 +228,7 @@ where
             Self::Camellia128(i) => i.get_ref(),
             Self::Camellia192(i) => i.get_ref(),
             Self::Camellia256(i) => i.get_ref(),
+            Self::Sm4(i) => i.get_ref(),
         }
     }
 
@@ -231,6 +245,7 @@ where
             Self::Camellia128(i) => i.get_mut(),
             Self::Camellia192(i) => i.get_mut(),
             Self::Camellia256(i) => i.get_mut(),
+            Self::Sm4(i) => i.get_mut(),
         }
     }
 }

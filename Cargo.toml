@@ -79,6 +79,8 @@ sha1 = { version = "0.11", features = ["oid"] }
 sha1-checked = { version = "0.11.0-rc.0", features = ["zeroize"] }
 sha2 = { version = "0.11", features = ["oid"] }
 sha3 = { version = "0.12", features = ["oid"] }
+sm3 = "0.5"
+sm4 = "0.6"
 signature = "3"
 subtle = "2.6.1"
 twofish = "0.8"

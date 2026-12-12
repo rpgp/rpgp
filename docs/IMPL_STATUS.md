@@ -64,9 +64,10 @@ see the "rpgpie" results in the [OpenPGP interoperability test suite](https://te
   - [x] AES 192
   - [x] AES 256
   - [x] Twofish
-  - [x] Camellia 128
-  - [x] Camellia 192
-  - [x] Camellia 256
+- [x] Camellia 128
+- [x] Camellia 192
+- [x] Camellia 256
+- [x] SM4 (experimental; no IANA-assigned OpenPGP ID yet, private range)
 - [x] Hash Algorithms
   - [x] MD5
   - [x] SHA-1
@@ -75,8 +76,9 @@ see the "rpgpie" results in the [OpenPGP interoperability test suite](https://te
   - [x] SHA2 384
   - [x] SHA2 512
   - [x] SHA2 224
-  - [x] SHA3 256
-  - [x] SHA3 512
+- [x] SHA3 256
+- [x] SHA3 512
+- [x] SM3 (experimental; no IANA-assigned OpenPGP ID yet, private range)
 - [x] Compression Algorithms
   - [x] ZIP
   - [x] ZLIB
