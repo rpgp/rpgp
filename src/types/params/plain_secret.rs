@@ -26,8 +26,8 @@ use crate::{
     parsing_reader::BufReadParsing,
     ser::Serialize,
     types::{
-        EcdhPublicParams, EddsaLegacyPublicParams, EncryptedSecretParams, EskType, KeyDetails,
-        KeyVersion, Mpi, PkeskBytes, PublicParams, S2kParams, StringToKey, Tag,
+        EddsaLegacyPublicParams, EncryptedSecretParams, EskType, KeyDetails, KeyVersion, Mpi,
+        PkeskBytes, PublicParams, S2kParams, StringToKey, Tag, ecdh::EcdhPublicParamsCurve,
     },
     util::TeeWriter,
 };
@@ -440,17 +440,17 @@ impl PlainSecretParams {
                     bail!("inconsistent key state");
                 };
 
-                let (hash, alg_sym) = match params {
-                    EcdhPublicParams::Curve25519Legacy { hash, alg_sym, .. } => (hash, alg_sym),
-                    EcdhPublicParams::P256 { hash, alg_sym, .. } => (hash, alg_sym),
-                    EcdhPublicParams::P384 { hash, alg_sym, .. } => (hash, alg_sym),
-                    EcdhPublicParams::P521 { hash, alg_sym, .. } => (hash, alg_sym),
-                    EcdhPublicParams::Brainpool256 { .. }
-                    | EcdhPublicParams::Brainpool384 { .. }
-                    | EcdhPublicParams::Brainpool512 { .. } => {
+                let (hash, alg_sym) = match &params.curve_params {
+                    EcdhPublicParamsCurve::Curve25519Legacy { .. } => (params.hash, params.alg_sym),
+                    EcdhPublicParamsCurve::P256 { .. } => (params.hash, params.alg_sym),
+                    EcdhPublicParamsCurve::P384 { .. } => (params.hash, params.alg_sym),
+                    EcdhPublicParamsCurve::P521 { .. } => (params.hash, params.alg_sym),
+                    EcdhPublicParamsCurve::Brainpool256 { .. }
+                    | EcdhPublicParamsCurve::Brainpool384 { .. }
+                    | EcdhPublicParamsCurve::Brainpool512 { .. } => {
                         unsupported_err!("brainpool is not supported");
                     }
-                    EcdhPublicParams::Unsupported { curve, .. } => {
+                    EcdhPublicParamsCurve::Unsupported { curve, .. } => {
                         unsupported_err!("curve {} is not supported", curve);
                     }
                 };
@@ -462,26 +462,30 @@ impl PlainSecretParams {
                 let mut fingerprint = recipient_fp.as_bytes(); // normally: the recipient fp
 
                 #[cfg(feature = "draft-wussler-openpgp-forwarding")]
-                if let EcdhPublicParams::Curve25519Legacy {
-                    ecdh_kdf_type:
-                        crate::types::EcdhKdfType::Replaced {
+                match &params.curve_params {
+                    EcdhPublicParamsCurve::Curve25519Legacy { .. }
+                    | EcdhPublicParamsCurve::P384 { .. }
+                    | EcdhPublicParamsCurve::P521 { .. } => {
+                        if let crate::types::EcdhKdfType::Replaced {
                             replacement_fingerprint,
-                        },
-                    ..
-                } = params
-                {
-                    // A replacement fingerprint is set in the key, we use it in the KDF.
-                    // See <https://datatracker.ietf.org/doc/html/draft-wussler-openpgp-forwarding#name-decrypting-forwarded-messag>
-                    fingerprint = &replacement_fingerprint[..];
-                };
+                        } = &params.ecdh_kdf_type
+                        {
+                            // A replacement fingerprint is set in the key, we use it in the KDF.
+                            // See <https://datatracker.ietf.org/doc/html/draft-wussler-openpgp-forwarding#name-decrypting-forwarded-messag>
+                            fingerprint = &replacement_fingerprint[..];
+                        }
+                    }
+
+                    _ => {}
+                }
 
                 priv_key.decrypt(ecdh::EncryptionFields {
                     public_point: &public_point.to_owned(),
                     encrypted_session_key,
                     fingerprint,
                     curve: params.curve(),
-                    hash: *hash,
-                    alg_sym: *alg_sym,
+                    hash,
+                    alg_sym,
                 })?
             }
 

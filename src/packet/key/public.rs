@@ -20,9 +20,9 @@ use crate::{
     },
     ser::Serialize,
     types::{
-        EcdhPublicParams, EddsaLegacyPublicParams, EncryptionKey, EskType, Fingerprint, Imprint,
-        KeyDetails, KeyId, KeyVersion, Mpi, Password, PkeskBytes, PublicParams, SignatureBytes,
-        SigningKey, Tag, Timestamp, VerifyingKey,
+        EddsaLegacyPublicParams, EncryptionKey, EskType, Fingerprint, Imprint, KeyDetails, KeyId,
+        KeyVersion, Mpi, Password, PkeskBytes, PublicParams, SignatureBytes, SigningKey, Tag,
+        Timestamp, VerifyingKey, ecdh::EcdhPublicParamsCurve,
     },
 };
 
@@ -326,10 +326,12 @@ impl PubKeyInner {
         //
         // See https://www.rfc-editor.org/rfc/rfc9580.html#section-9.2-6
         if version != KeyVersion::V4 {
-            if matches!(
-                public_params,
-                PublicParams::ECDH(EcdhPublicParams::Curve25519Legacy { .. })
-            ) {
+            if let PublicParams::ECDH(ecdh) = &public_params
+                && matches!(
+                    ecdh.curve_params,
+                    EcdhPublicParamsCurve::Curve25519Legacy { .. }
+                )
+            {
                 bail!(
                     "ECDH over Curve25519 is illegal for key version {}",
                     u8::from(version)
@@ -487,10 +489,11 @@ impl PubKeyInner {
     /// <https://www.ietf.org/archive/id/draft-wussler-openpgp-forwarding-00.html#name-generating-the-forwardee-ke>
     #[cfg(feature = "draft-wussler-openpgp-forwarding")]
     fn is_forwardee_key(&self) -> bool {
-        match self.public_params {
-            PublicParams::ECDH(EcdhPublicParams::Curve25519Legacy { ecdh_kdf_type, .. }) => {
-                matches!(ecdh_kdf_type, crate::types::EcdhKdfType::Replaced { .. })
-            }
+        match &self.public_params {
+            PublicParams::ECDH(ecdh) => matches!(
+                ecdh.ecdh_kdf_type,
+                crate::types::EcdhKdfType::Replaced { .. }
+            ),
             _ => false,
         }
     }
@@ -508,8 +511,8 @@ pub(crate) fn encrypt<R: CryptoRng + ?Sized, K: KeyDetails>(
         PublicParams::Ed25519 { .. } => bail!("Ed25519 is only used for signing"),
         PublicParams::Ed448 { .. } => bail!("Ed448 is only used for signing"),
         PublicParams::ECDSA { .. } => bail!("ECDSA is only used for signing"),
-        PublicParams::ECDH(params) => match params {
-            EcdhPublicParams::Unsupported { curve, .. } => {
+        PublicParams::ECDH(params) => match &params.curve_params {
+            EcdhPublicParamsCurve::Unsupported { curve, .. } => {
                 unsupported_err!("ECDH over curve {:?} is unsupported", curve)
             }
             _ => {
@@ -519,17 +522,19 @@ pub(crate) fn encrypt<R: CryptoRng + ?Sized, K: KeyDetails>(
                     //
                     // (See https://www.rfoc-editor.org/rfc/rfc9580.html#section-11.5.1-2)
                     let curve = params.curve();
-                    match params {
-                        EcdhPublicParams::Curve25519Legacy { hash, alg_sym, .. }
-                        | EcdhPublicParams::P256 { hash, alg_sym, .. }
-                        | EcdhPublicParams::P521 { hash, alg_sym, .. }
-                        | EcdhPublicParams::P384 { hash, alg_sym, .. } => {
-                            if curve.hash_algo()? != *hash || curve.sym_algo()? != *alg_sym {
+                    match &params.curve_params {
+                        EcdhPublicParamsCurve::Curve25519Legacy { .. }
+                        | EcdhPublicParamsCurve::P256 { .. }
+                        | EcdhPublicParamsCurve::P521 { .. }
+                        | EcdhPublicParamsCurve::P384 { .. } => {
+                            if curve.hash_algo()? != params.hash
+                                || curve.sym_algo()? != params.alg_sym
+                            {
                                 bail!(
                                     "Unsupported KDF/KEK parameters for {:?} and KeyVersion::V6: {:?}, {:?}",
                                     curve,
-                                    hash,
-                                    alg_sym
+                                    params.hash,
+                                    params.alg_sym
                                 );
                             }
                         }
@@ -975,27 +980,28 @@ impl VerifyingKey for PubKeyInner {
             PublicParams::MlKem1024X448(_) => {
                 bail!("ML KEM 1024 X448 can not be used for verify operations");
             }
-            PublicParams::ECDH(
-                params @ EcdhPublicParams::Curve25519Legacy { .. }
-                | params @ EcdhPublicParams::P256 { .. }
-                | params @ EcdhPublicParams::P384 { .. }
-                | params @ EcdhPublicParams::P521 { .. },
-            ) => {
-                bail!("ECDH ({:?}) can not be used for verify operations", params,);
-            }
-            PublicParams::ECDH(
-                EcdhPublicParams::Brainpool256 { .. }
-                | EcdhPublicParams::Brainpool384 { .. }
-                | EcdhPublicParams::Brainpool512 { .. },
-            ) => {
-                bail!("ECDH (unsupported: brainpool) can not be used for verify operations");
-            }
-            PublicParams::ECDH(EcdhPublicParams::Unsupported { curve, .. }) => {
-                bail!(
-                    "ECDH (unsupported: {:?}) can not be used for verify operations",
-                    curve,
-                );
-            }
+            PublicParams::ECDH(ecdh) => match &ecdh.curve_params {
+                EcdhPublicParamsCurve::Curve25519Legacy { .. }
+                | EcdhPublicParamsCurve::P256 { .. }
+                | EcdhPublicParamsCurve::P384 { .. }
+                | EcdhPublicParamsCurve::P521 { .. } => {
+                    bail!(
+                        "ECDH ({:?}) can not be used for verify operations",
+                        ecdh.curve_params
+                    );
+                }
+                EcdhPublicParamsCurve::Brainpool256 { .. }
+                | EcdhPublicParamsCurve::Brainpool384 { .. }
+                | EcdhPublicParamsCurve::Brainpool512 { .. } => {
+                    bail!("ECDH (unsupported: brainpool) can not be used for verify operations");
+                }
+                EcdhPublicParamsCurve::Unsupported { curve, .. } => {
+                    bail!(
+                        "ECDH (unsupported: {:?}) can not be used for verify operations",
+                        curve,
+                    );
+                }
+            },
             PublicParams::Elgamal { .. } => {
                 unimplemented_err!("verify Elgamal");
             }
