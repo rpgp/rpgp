@@ -7,6 +7,7 @@ use crate::{
     errors::{Error, Result},
     parsing_reader::BufReadParsing,
     ser::Serialize,
+    types::KeyVersion,
 };
 
 mod dsa;
@@ -125,36 +126,37 @@ impl PublicParams {
         typ: PublicKeyAlgorithm,
         len: Option<usize>,
         i: B,
+        version: KeyVersion,
     ) -> Result<PublicParams> {
         match typ {
             PublicKeyAlgorithm::RSA
             | PublicKeyAlgorithm::RSAEncrypt
             | PublicKeyAlgorithm::RSASign => {
-                let params = RsaPublicParams::try_from_reader(i)?;
+                let params = RsaPublicParams::try_from_reader(i, version)?;
                 Ok(PublicParams::RSA(params))
             }
             PublicKeyAlgorithm::DSA => {
-                let params = DsaPublicParams::try_from_reader(i)?;
+                let params = DsaPublicParams::try_from_reader(i, version)?;
                 Ok(PublicParams::DSA(params))
             }
             PublicKeyAlgorithm::ECDSA => {
-                let params = EcdsaPublicParams::try_from_reader(i, len)?;
+                let params = EcdsaPublicParams::try_from_reader(i, len, version)?;
                 Ok(PublicParams::ECDSA(params))
             }
             PublicKeyAlgorithm::ECDH => {
-                let params = EcdhPublicParams::try_from_reader(i, len)?;
+                let params = EcdhPublicParams::try_from_reader(i, len, version)?;
                 Ok(PublicParams::ECDH(params))
             }
             PublicKeyAlgorithm::Elgamal => {
-                let params = ElgamalPublicParams::try_from_reader(i, false)?;
+                let params = ElgamalPublicParams::try_from_reader(i, false, version)?;
                 Ok(PublicParams::Elgamal(params))
             }
             PublicKeyAlgorithm::ElgamalEncrypt => {
-                let params = ElgamalPublicParams::try_from_reader(i, true)?;
+                let params = ElgamalPublicParams::try_from_reader(i, true, version)?;
                 Ok(PublicParams::Elgamal(params))
             }
             PublicKeyAlgorithm::EdDSALegacy => {
-                let params = EddsaLegacyPublicParams::try_from_reader(i, len)?;
+                let params = EddsaLegacyPublicParams::try_from_reader(i, len, version)?;
                 Ok(PublicParams::EdDSALegacy(params))
             }
             PublicKeyAlgorithm::Ed25519 => {
@@ -443,7 +445,7 @@ mod tests {
         ) {
             let mut buf = Vec::new();
             params.to_writer(&mut buf)?;
-            let new_params = PublicParams::try_from_reader(alg, None, &mut &buf[..])?;
+            let new_params = PublicParams::try_from_reader(alg, None, &mut &buf[..], KeyVersion::V6)?;
             prop_assert_eq!(params, new_params);
         }
     }
