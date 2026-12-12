@@ -7,6 +7,7 @@ use crate::{
         public_key::PublicKeyAlgorithm,
     },
     errors::Result,
+    packet::KeyFlags,
     types::{
         EskType, Fingerprint, KeyId, KeyVersion, Password, PkeskBytes, PublicParams,
         SignatureBytes, Timestamp,
@@ -168,6 +169,17 @@ impl SigningKey for Box<&dyn SigningKey> {
 /// Describes keys that can encrypt plain data (i.e. a session key) into data for a
 /// [PKESK](https://www.rfc-editor.org/rfc/rfc9580#name-public-key-encrypted-sessio).
 pub trait EncryptionKey: KeyDetails {
+    /// Returns the key flags of this key, if they are available.
+    ///
+    /// Returns `None` when the key flags are not known (e.g. for bare public keys
+    /// without associated signatures). In that case, no key-flag based restriction
+    /// is applied when encrypting to this key.
+    ///
+    /// <https://www.rfc-editor.org/rfc/rfc9580.html#name-key-flags>
+    fn key_flags(&self) -> Option<&KeyFlags> {
+        None
+    }
+
     fn encrypt<R: CryptoRng + ?Sized>(
         &self,
         rng: &mut R,

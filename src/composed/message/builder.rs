@@ -36,6 +36,22 @@ use crate::{
 
 pub type DummyReader = std::io::Cursor<Vec<u8>>;
 
+/// Ensure that `enc` is flagged for encryption (communications or storage), if its key flags are
+/// known. Keys without known key flags (e.g. bare public keys without associated signatures) are
+/// not restricted: per OpenPGP, a key without a Key Flags subpacket may be used for any purpose.
+///
+/// This prevents messages from being encrypted to sub-keys that are not marked for encryption,
+/// e.g. a signing-only sub-key accidentally used for encryption.
+fn ensure_encryption_capable<E: EncryptionKey>(enc: &E) -> Result<()> {
+    if let Some(flags) = enc.key_flags() {
+        ensure!(
+            flags.encrypt_comms() || flags.encrypt_storage(),
+            "key is not flagged for encryption"
+        );
+    }
+    Ok(())
+}
+
 /// Constructs message from a given data source.
 ///
 /// All data is processed in a streaming fashion, with minimal memory allocations.
@@ -441,6 +457,7 @@ impl<R: Read> Builder<'_, R, EncryptionSeipdV1> {
         RAND: CryptoRng + ?Sized,
         E: EncryptionKey,
     {
+        ensure_encryption_capable(enc)?;
         // Encrypt (asym) the session key using the provided public key.
         let anonymous = false;
         let pkes = PublicKeyEncryptedSessionKey::from_session_key_v3(
@@ -466,6 +483,7 @@ impl<R: Read> Builder<'_, R, EncryptionSeipdV1> {
         RAND: CryptoRng + ?Sized,
         E: EncryptionKey,
     {
+        ensure_encryption_capable(enc)?;
         // Encrypt (asym) the session key using the provided public key.
         let anonymous = true;
         let pkes = PublicKeyEncryptedSessionKey::from_session_key_v3(
@@ -610,6 +628,7 @@ impl<R: Read> Builder<'_, R, EncryptionSeipdV2> {
         RAND: CryptoRng + ?Sized,
         E: EncryptionKey,
     {
+        ensure_encryption_capable(enc)?;
         // Encrypt (asym) the session key using the provided public key.
         let anonymous = false;
         let pkes = PublicKeyEncryptedSessionKey::from_session_key_v6(
@@ -634,6 +653,7 @@ impl<R: Read> Builder<'_, R, EncryptionSeipdV2> {
         RAND: CryptoRng + ?Sized,
         E: EncryptionKey,
     {
+        ensure_encryption_capable(enc)?;
         // Encrypt (asym) the session key using the provided public key.
         let anonymous = true;
         let pkes = PublicKeyEncryptedSessionKey::from_session_key_v6(
@@ -1537,12 +1557,13 @@ mod tests {
     use super::*;
     use crate::{
         composed::{
-            Deserializable, InnerRingResult, Message, PlainSessionKey, SignedSecretKey, TheRing,
+            Deserializable, EncryptionCaps, InnerRingResult, KeyType, MessageBuilder, Message,
+            PlainSessionKey, SecretKeyParamsBuilder, SignedSecretKey, SubkeyParamsBuilder, TheRing,
             VerificationResult,
         },
         crypto::sym::SymmetricKeyAlgorithm,
         packet::SubpacketType,
-        types::{DecryptionKey, EskType, KeyDetails, KeyId, Timestamp},
+        types::{DecryptionKey, EskType, KeyDetails, KeyId, Password, Timestamp},
         util::test::{ChaosReader, check_strings, random_string},
     };
 
@@ -2875,5 +2896,59 @@ mod tests {
         assert_eq!(plain, PLAIN.as_bytes());
 
         Ok(())
+    }
+
+    #[test]
+    fn encrypt_to_key_respects_key_flags() {
+        let _ = pretty_env_logger::try_init();
+        let mut rng = ChaCha20Rng::seed_from_u64(1);
+
+        // Primary key: Ed25519 (certify + sign).
+        // Subkey 0: X25519 encryption (encryption-capable).
+        // Subkey 1: Ed25519 signing-only (NOT encryption-capable).
+        let key = SecretKeyParamsBuilder::default()
+            .key_type(KeyType::Ed25519)
+            .can_sign(true)
+            .can_certify(true)
+            .primary_user_id("Alice <alice@example.org>".into())
+            .subkey(
+                SubkeyParamsBuilder::default()
+                    .key_type(KeyType::X25519)
+                    .can_encrypt(EncryptionCaps::All)
+                    .build()
+                    .unwrap(),
+            )
+            .subkey(
+                SubkeyParamsBuilder::default()
+                    .key_type(KeyType::Ed25519)
+                    .can_sign(true)
+                    .build()
+                    .unwrap(),
+            )
+            .build()
+            .unwrap()
+            .generate(&mut rng)
+            .unwrap();
+
+        let public = key.to_public_key();
+        let enc_subkey = &public.public_subkeys[0];
+        let sign_subkey = &public.public_subkeys[1];
+
+        // Encrypting to the encryption-capable subkey must succeed.
+        let builder = MessageBuilder::from_bytes("hello.txt", b"hello world".to_vec());
+        let mut builder = builder.seipd_v1(&mut rng, SymmetricKeyAlgorithm::AES256);
+        builder.encrypt_to_key(&mut rng, enc_subkey).unwrap();
+
+        // Encrypting to the signing-only subkey must fail.
+        let builder = MessageBuilder::from_bytes("hello.txt", b"hello world".to_vec());
+        let mut builder = builder.seipd_v1(&mut rng, SymmetricKeyAlgorithm::AES256);
+        let err = match builder.encrypt_to_key(&mut rng, sign_subkey) {
+            Err(err) => err,
+            Ok(_) => panic!("expected encryption to a non-encryption subkey to fail"),
+        };
+        assert!(
+            err.to_string().contains("not flagged for encryption"),
+            "unexpected error: {err}"
+        );
     }
 }

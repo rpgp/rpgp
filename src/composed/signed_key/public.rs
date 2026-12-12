@@ -11,7 +11,7 @@ use crate::{
         public_key::PublicKeyAlgorithm,
     },
     errors::{Result, bail, ensure, ensure_eq},
-    packet::{self, Packet, PacketTrait, SignatureType},
+    packet::{self, KeyFlags, Packet, PacketTrait, SignatureType},
     ser::Serialize,
     types::{
         EncryptionKey, EskType, Fingerprint, Imprint, KeyDetails, KeyId, KeyVersion, PacketLength,
@@ -168,6 +168,24 @@ impl EncryptionKey for SignedPublicKey {
         typ: EskType,
     ) -> Result<PkeskBytes> {
         self.primary_key.encrypt(rng, plain, typ)
+    }
+
+    fn key_flags(&self) -> Option<&KeyFlags> {
+        // v6 keys carry the key flags in the direct key signature
+        if let Some(dks) = self.details.direct_signatures.first()
+            && let Some(flags) = dks.key_flags_ref()
+        {
+            return Some(flags);
+        }
+        // v4 keys carry the key flags in the primary user id self-signature
+        for user in &self.details.users {
+            for sig in &user.signatures {
+                if sig.is_primary() && let Some(flags) = sig.key_flags_ref() {
+                    return Some(flags);
+                }
+            }
+        }
+        None
     }
 }
 
@@ -350,6 +368,10 @@ impl EncryptionKey for SignedPublicSubKey {
         typ: EskType,
     ) -> Result<PkeskBytes> {
         self.key.encrypt(rng, plain, typ)
+    }
+
+    fn key_flags(&self) -> Option<&KeyFlags> {
+        self.signatures.iter().find_map(|sig| sig.key_flags_ref())
     }
 }
 

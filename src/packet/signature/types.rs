@@ -939,6 +939,18 @@ impl Signature {
             .unwrap_or_default()
     }
 
+    /// Returns a reference to the key flags of this signature, if a
+    /// [Key Flags subpacket](https://www.rfc-editor.org/rfc/rfc9580.html#name-key-flags) is
+    /// present. Returns `None` if no such subpacket exists (in which case the key may be used
+    /// for any purpose).
+    pub fn key_flags_ref(&self) -> Option<&KeyFlags> {
+        self.config()
+            .and_then(|c| c.hashed_subpackets().find_map(|p| match &p.data {
+                SubpacketData::KeyFlags(flags) => Some(flags),
+                _ => None,
+            }))
+    }
+
     pub fn features(&self) -> Option<&Features> {
         self.config().and_then(|c| {
             c.hashed_subpackets().find_map(|p| match &p.data {
