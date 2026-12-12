@@ -13,7 +13,7 @@ libfuzzer-sys = "0.4"
 # for non-deterministic simple PRNG
 rand = { version = "0.10", features = ["chacha"] }
 # needed for a test harness
-buffer-redux = { version = "1.0.0", default-features = false }
+buffer-redux = { version = "2.0.0", default-features = false }
 
 arbitrary = { version = "1", features = ["derive"], default-features = false }
 
