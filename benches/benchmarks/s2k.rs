@@ -1,4 +1,6 @@
-use criterion::{BenchmarkId, Criterion, black_box, criterion_group};
+use std::hint::black_box;
+
+use criterion::{BenchmarkId, Criterion, criterion_group};
 use pgp::{
     crypto::{hash::HashAlgorithm, sym::SymmetricKeyAlgorithm},
     types::StringToKey,

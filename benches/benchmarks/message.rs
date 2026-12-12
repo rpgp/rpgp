@@ -1,9 +1,10 @@
 use std::{
     fs::{self, File},
+    hint::black_box,
     io::Read,
 };
 
-use criterion::{BenchmarkId, Criterion, Throughput, black_box, criterion_group};
+use criterion::{BenchmarkId, Criterion, Throughput, criterion_group};
 use pgp::{
     composed::{Deserializable, KeyType, Message, MessageBuilder, SignedSecretKey},
     crypto::{ecc_curve::ECCCurve, sym::SymmetricKeyAlgorithm},
