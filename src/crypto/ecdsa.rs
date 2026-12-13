@@ -1,9 +1,9 @@
-use bp256::BrainpoolP256r1;
-use bp384::BrainpoolP384r1;
 use bytes::BytesMut;
-use ecdsa::SigningKey;
-use elliptic_curve::Generate;
-use p521::NistP521;
+use ecdsa::{EcdsaCurve, Signature, SigningKey, VerifyingKey};
+use elliptic_curve::{
+    AffinePoint, CurveArithmetic, FieldBytesSize, Generate, PrimeCurve,
+    sec1::{FromSec1Point, ModulusSize, ToSec1Point},
+};
 use rand::CryptoRng;
 use signature::hazmat::{PrehashSigner, PrehashVerifier};
 use zeroize::ZeroizeOnDrop;
@@ -225,6 +225,17 @@ impl Serialize for SecretKey {
     }
 }
 
+fn ecdsa_sign<C>(secret_key: &elliptic_curve::SecretKey<C>, digest: &[u8]) -> Result<(Mpi, Mpi)>
+where
+    C: PrimeCurve + CurveArithmetic + EcdsaCurve,
+    SigningKey<C>: PrehashSigner<Signature<C>>,
+{
+    let secret = SigningKey::from(secret_key);
+    let signature = secret.sign_prehash(digest)?;
+    let (r, s) = signature.split_bytes();
+    Ok((Mpi::from_slice(&r), Mpi::from_slice(&s)))
+}
+
 impl Signer for SecretKey {
     fn sign(&self, hash: HashAlgorithm, digest: &[u8]) -> Result<SignatureBytes> {
         if let Some(field_size) = self.secret_key_length() {
@@ -245,47 +256,12 @@ impl Signer for SecretKey {
         }
 
         let (r, s) = match self {
-            Self::P256(secret_key) => {
-                let secret = p256::ecdsa::SigningKey::from(secret_key);
-                let signature: p256::ecdsa::Signature = secret.sign_prehash(digest)?;
-                let (r, s) = signature.split_bytes();
-                (Mpi::from_slice(&r), Mpi::from_slice(&s))
-            }
-            Self::P384(secret_key) => {
-                let secret = p384::ecdsa::SigningKey::from(secret_key);
-                let signature: p384::ecdsa::Signature = secret.sign_prehash(digest)?;
-                let (r, s) = signature.split_bytes();
-                (Mpi::from_slice(&r), Mpi::from_slice(&s))
-            }
-            Self::P521(secret_key) => {
-                let secret: SigningKey<NistP521> = secret_key.into();
-                let signing_key = p521::ecdsa::SigningKey::from(secret);
-                let signature: p521::ecdsa::Signature = signing_key.sign_prehash(digest)?;
-                let (r, s) = signature.split_bytes();
-                (Mpi::from_slice(&r), Mpi::from_slice(&s))
-            }
-            Self::Secp256k1(secret_key) => {
-                let secret = k256::ecdsa::SigningKey::from(secret_key);
-                let signature: k256::ecdsa::Signature = secret.sign_prehash(digest)?;
-                let (r, s) = signature.split_bytes();
-                (Mpi::from_slice(&r), Mpi::from_slice(&s))
-            }
-            Self::BrainpoolP256(secret_key) => {
-                use ecdsa::signature::hazmat::PrehashSigner;
-
-                let secret = ecdsa::SigningKey::from(secret_key);
-                let signature: ecdsa::Signature<BrainpoolP256r1> = secret.sign_prehash(digest)?;
-                let (r, s) = signature.split_bytes();
-                (Mpi::from_slice(&r), Mpi::from_slice(&s))
-            }
-            Self::BrainpoolP384(secret_key) => {
-                use ecdsa::signature::hazmat::PrehashSigner;
-
-                let secret = ecdsa::SigningKey::from(secret_key);
-                let signature: ecdsa::Signature<BrainpoolP384r1> = secret.sign_prehash(digest)?;
-                let (r, s) = signature.split_bytes();
-                (Mpi::from_slice(&r), Mpi::from_slice(&s))
-            }
+            Self::P256(secret_key) => ecdsa_sign(secret_key, digest)?,
+            Self::P384(secret_key) => ecdsa_sign(secret_key, digest)?,
+            Self::P521(secret_key) => ecdsa_sign(secret_key, digest)?,
+            Self::Secp256k1(secret_key) => ecdsa_sign(secret_key, digest)?,
+            Self::BrainpoolP256(secret_key) => ecdsa_sign(secret_key, digest)?,
+            Self::BrainpoolP384(secret_key) => ecdsa_sign(secret_key, digest)?,
             Self::Unsupported { curve, .. } => {
                 unsupported_err!("curve {:?} for ECDSA", curve)
             }
@@ -293,6 +269,37 @@ impl Signer for SecretKey {
 
         Ok(SignatureBytes::Mpis(vec![r, s]))
     }
+}
+
+fn ecdsa_verify<const FLEN: usize, C>(
+    key: &elliptic_curve::PublicKey<C>,
+    hashed: &[u8],
+    sig: &[Mpi],
+) -> Result<()>
+where
+    C: CurveArithmetic + EcdsaCurve,
+    FieldBytesSize<C>: ModulusSize,
+    AffinePoint<C>: FromSec1Point<C> + ToSec1Point<C>,
+{
+    let [r, s] = sig else {
+        bail!("invalid signature: expected 2 values, got {}", sig.len());
+    };
+    let r = r.as_ref();
+    let s = s.as_ref();
+    ensure!(r.len() <= FLEN, "invalid R (len)");
+    ensure!(s.len() <= FLEN, "invalid S (len)");
+    // add padding if the values were encoded short
+    let mut sig_bytes = vec![0u8; FLEN - r.len()];
+    sig_bytes.extend_from_slice(r);
+    sig_bytes.resize(2 * FLEN - s.len(), 0);
+    sig_bytes.extend_from_slice(s);
+
+    let sig = Signature::<C>::try_from(&sig_bytes[..])?;
+    let pk = VerifyingKey::<C>::from_affine(key.as_affine().to_owned())?;
+
+    pk.verify_prehash(hashed, &sig)?;
+
+    Ok(())
 }
 
 /// Verify an ECDSA signature.
@@ -333,142 +340,12 @@ pub fn verify(
     }
 
     match p {
-        EcdsaPublicParams::P256 { key, .. } => {
-            const FLEN: usize = 32;
-            let [r, s] = sig else {
-                bail!("invalid signature: expected 2 values, got {}", sig.len());
-            };
-            let r = r.as_ref();
-            let s = s.as_ref();
-            ensure!(r.len() <= FLEN, "invalid R (len)");
-            ensure!(s.len() <= FLEN, "invalid S (len)");
-            // add padding if the values were encoded short
-            let mut sig_bytes = vec![0u8; FLEN - r.len()];
-            sig_bytes.extend_from_slice(r);
-            sig_bytes.resize(2 * FLEN - s.len(), 0);
-            sig_bytes.extend_from_slice(s);
-
-            let sig = p256::ecdsa::Signature::try_from(&sig_bytes[..])?;
-            let pk = p256::ecdsa::VerifyingKey::from_affine(key.as_affine().to_owned())?;
-
-            pk.verify_prehash(hashed, &sig)?;
-
-            Ok(())
-        }
-        EcdsaPublicParams::P384 { key, .. } => {
-            const FLEN: usize = 48;
-            let [r, s] = sig else {
-                bail!("invalid signature: expected 2 values, got {}", sig.len());
-            };
-            let r = r.as_ref();
-            let s = s.as_ref();
-
-            ensure!(r.len() <= FLEN, "invalid R (len)");
-            ensure!(s.len() <= FLEN, "invalid S (len)");
-
-            // add padding if the values were encoded short
-            let mut sig_bytes = vec![0u8; FLEN - r.len()];
-            sig_bytes.extend_from_slice(r);
-            sig_bytes.resize(2 * FLEN - s.len(), 0);
-            sig_bytes.extend_from_slice(s);
-
-            let pk = p384::ecdsa::VerifyingKey::from_affine(key.as_affine().to_owned())?;
-            let sig = p384::ecdsa::Signature::try_from(&sig_bytes[..])?;
-
-            pk.verify_prehash(hashed, &sig)?;
-
-            Ok(())
-        }
-        EcdsaPublicParams::P521 { key, .. } => {
-            const FLEN: usize = 66;
-            let [r, s] = sig else {
-                bail!("invalid signature: expected 2 values, got {}", sig.len());
-            };
-            let r = r.as_ref();
-            let s = s.as_ref();
-
-            ensure!(r.len() <= FLEN, "invalid R (len)");
-            ensure!(s.len() <= FLEN, "invalid S (len)");
-
-            // add padding if the values were encoded short
-            let mut sig_bytes = vec![0u8; FLEN - r.len()];
-            sig_bytes.extend_from_slice(r);
-            sig_bytes.resize(2 * FLEN - s.len(), 0);
-            sig_bytes.extend_from_slice(s);
-
-            let pk = p521::ecdsa::VerifyingKey::from_affine(key.as_affine().to_owned())?;
-            let sig = p521::ecdsa::Signature::try_from(&sig_bytes[..])?;
-
-            pk.verify_prehash(hashed, &sig)?;
-
-            Ok(())
-        }
-        EcdsaPublicParams::Secp256k1 { key, .. } => {
-            const FLEN: usize = 32;
-            let [r, s] = sig else {
-                bail!("invalid signature: expected 2 values, got {}", sig.len());
-            };
-            let r = r.as_ref();
-            let s = s.as_ref();
-            ensure!(r.len() <= FLEN, "invalid R (len)");
-            ensure!(s.len() <= FLEN, "invalid S (len)");
-            // add padding if the values were encoded short
-            let mut sig_bytes = vec![0u8; FLEN - r.len()];
-            sig_bytes.extend_from_slice(r);
-            sig_bytes.resize(2 * FLEN - s.len(), 0);
-            sig_bytes.extend_from_slice(s);
-
-            let pk = k256::ecdsa::VerifyingKey::from_affine(key.as_affine().to_owned())?;
-            let sig = k256::ecdsa::Signature::try_from(&sig_bytes[..])?;
-
-            pk.verify_prehash(hashed, &sig)?;
-
-            Ok(())
-        }
-        EcdsaPublicParams::BrainpoolP256 { key, .. } => {
-            const FLEN: usize = 32;
-            let [r, s] = sig else {
-                bail!("invalid signature: expected 2 values, got {}", sig.len());
-            };
-            let r = r.as_ref();
-            let s = s.as_ref();
-            ensure!(r.len() <= FLEN, "invalid R (len)");
-            ensure!(s.len() <= FLEN, "invalid S (len)");
-            // add padding if the values were encoded short
-            let mut sig_bytes = vec![0u8; FLEN - r.len()];
-            sig_bytes.extend_from_slice(r);
-            sig_bytes.resize(2 * FLEN - s.len(), 0);
-            sig_bytes.extend_from_slice(s);
-
-            let sig = ecdsa::Signature::<BrainpoolP256r1>::try_from(&sig_bytes[..])?;
-            let pk = ecdsa::VerifyingKey::from_affine(key.as_affine().to_owned())?;
-
-            pk.verify_prehash(hashed, &sig)?;
-
-            Ok(())
-        }
-        EcdsaPublicParams::BrainpoolP384 { key, .. } => {
-            const FLEN: usize = 48;
-            let [r, s] = sig else {
-                bail!("invalid signature: expected 2 values, got {}", sig.len());
-            };
-            let r = r.as_ref();
-            let s = s.as_ref();
-            ensure!(r.len() <= FLEN, "invalid R (len)");
-            ensure!(s.len() <= FLEN, "invalid S (len)");
-            // add padding if the values were encoded short
-            let mut sig_bytes = vec![0u8; FLEN - r.len()];
-            sig_bytes.extend_from_slice(r);
-            sig_bytes.resize(2 * FLEN - s.len(), 0);
-            sig_bytes.extend_from_slice(s);
-
-            let sig = ecdsa::Signature::<BrainpoolP384r1>::try_from(&sig_bytes[..])?;
-            let pk = ecdsa::VerifyingKey::from_affine(key.as_affine().to_owned())?;
-
-            pk.verify_prehash(hashed, &sig)?;
-
-            Ok(())
-        }
+        EcdsaPublicParams::P256 { key, .. } => ecdsa_verify::<32, _>(key, hashed, sig),
+        EcdsaPublicParams::P384 { key, .. } => ecdsa_verify::<48, _>(key, hashed, sig),
+        EcdsaPublicParams::P521 { key, .. } => ecdsa_verify::<66, _>(key, hashed, sig),
+        EcdsaPublicParams::Secp256k1 { key, .. } => ecdsa_verify::<32, _>(key, hashed, sig),
+        EcdsaPublicParams::BrainpoolP256 { key, .. } => ecdsa_verify::<32, _>(key, hashed, sig),
+        EcdsaPublicParams::BrainpoolP384 { key, .. } => ecdsa_verify::<48, _>(key, hashed, sig),
         EcdsaPublicParams::Unsupported { curve, .. } => {
             unsupported_err!("curve {:?} for ECDSA", curve.to_string())
         }
