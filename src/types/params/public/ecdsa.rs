@@ -138,7 +138,7 @@ impl EcdsaPublicParams {
         }
     }
 
-    pub const fn secret_key_length(&self) -> Option<usize> {
+    pub const fn field_size(&self) -> Option<usize> {
         match self {
             EcdsaPublicParams::P256 { .. } => Some(32),
             EcdsaPublicParams::P384 { .. } => Some(48),
