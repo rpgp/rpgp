@@ -175,7 +175,7 @@ impl SecretKey {
         }
     }
 
-    pub(crate) fn secret_key_length(&self) -> Option<usize> {
+    pub(crate) fn field_size(&self) -> Option<usize> {
         match self {
             Self::P256 { .. } => Some(32),
             Self::P384 { .. } => Some(48),
@@ -238,7 +238,7 @@ where
 
 impl Signer for SecretKey {
     fn sign(&self, hash: HashAlgorithm, digest: &[u8]) -> Result<SignatureBytes> {
-        if let Some(field_size) = self.secret_key_length() {
+        if let Some(field_size) = self.field_size() {
             // We require that the signing key length is matched by the hash digest length,
             // see https://www.rfc-editor.org/rfc/rfc9580.html#section-5.2.3.2-5
 
@@ -310,7 +310,7 @@ pub fn verify(
     sig: &[Mpi],
 ) -> Result<()> {
     // NOTE: the `None` case will run into an `unsupported_err`, below, so it's ok not to consider it here
-    if let Some(field_size) = p.secret_key_length() {
+    if let Some(field_size) = p.field_size() {
         // Error out for size mismatches that would get rejected in ecdsa::hazmat::bits2field
         ensure!(
             hashed.len() >= field_size / 2,
