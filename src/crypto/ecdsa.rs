@@ -238,22 +238,29 @@ where
 
 impl Signer for SecretKey {
     fn sign(&self, hash: HashAlgorithm, digest: &[u8]) -> Result<SignatureBytes> {
-        if let Some(field_size) = self.field_size() {
-            // We require that the signing key length is matched by the hash digest length,
-            // see https://www.rfc-editor.org/rfc/rfc9580.html#section-5.2.3.2-5
+        // We require that the signing key length is matched by the hash digest length,
+        // see https://www.rfc-editor.org/rfc/rfc9580.html#section-5.2.3.2-5
 
-            let field_size = match field_size {
-                66 => 64, // nist p521 is treated as though it were 512 bit-sized
-                s => s,
+        // RFC 9580:
+        // An ECDSA signature MUST use a hash algorithm with a digest size of at least the curve's "fsize" value [..]"
+        // (See https://www.rfc-editor.org/rfc/rfc9580.html#section-5.2.3.2-5)
+        let min_hash_len = if matches!(self, SecretKey::P521(..)) {
+            // "[..] except in the case of NIST P-521, for which at least a 512-bit hash algorithm MUST be used"
+            64
+        } else {
+            let Some(field_size) = self.field_size() else {
+                bail!("Unsupported ecdsa curve {:?}", self.curve())
             };
 
-            ensure!(
-                digest.len() >= field_size,
-                "Hash digest size ({:?}) must at least match key size ({:?})",
-                hash,
-                self
-            );
-        }
+            field_size
+        };
+
+        ensure!(
+            digest.len() >= min_hash_len,
+            "Hash digest size ({:?}) must at least match key size ({:?})",
+            hash,
+            self
+        );
 
         let (r, s) = match self {
             Self::P256(secret_key) => ecdsa_sign(secret_key, digest)?,
@@ -322,12 +329,13 @@ pub fn verify(
         // RFC 9580:
         // An ECDSA signature MUST use a hash algorithm with a digest size of at least the curve's "fsize" value [..]"
         // (See https://www.rfc-editor.org/rfc/rfc9580.html#section-5.2.3.2-5)
-        let min_hash_len = match field_size {
+        let min_hash_len = if matches!(p, EcdsaPublicParams::P521 { .. }) {
             // "[..] except in the case of NIST P-521, for which at least a 512-bit hash algorithm MUST be used"
-            66 => 64,
-
-            f => f,
+            64
+        } else {
+            field_size
         };
+
         let Some(digest_size) = hash.digest_size() else {
             bail!("ECDSA signature: invalid hash algorithm: {:?}", hash);
         };
