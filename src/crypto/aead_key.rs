@@ -6,7 +6,7 @@
 
 use bytes::{Bytes, BytesMut};
 use hkdf::Hkdf;
-use rand::{CryptoRng, Rng};
+use rand::{CryptoRng, Rng, RngExt};
 use sha2::Sha512;
 use zeroize::{ZeroizeOnDrop, Zeroizing};
 

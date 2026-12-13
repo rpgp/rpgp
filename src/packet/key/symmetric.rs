@@ -9,7 +9,7 @@ use std::{cell::RefCell, fmt::Debug, io::BufRead};
 use bytes::Bytes;
 use elliptic_curve::subtle::ConstantTimeEq;
 use log::debug;
-use rand::{CryptoRng, Rng};
+use rand::{CryptoRng, Rng, RngExt};
 
 use crate::{
     composed::PlainSessionKey,
@@ -530,9 +530,9 @@ impl KeyDetails for PersistentSymmetricEncryptionKey {
 }
 
 impl EncryptionKey for PersistentSymmetricEncryptionKey {
-    fn encrypt<R: CryptoRng + Rng>(
+    fn encrypt<R: CryptoRng + ?Sized>(
         &self,
-        rng: R,
+        rng: &mut R,
         plain: &[u8],
         typ: EskType,
     ) -> Result<PkeskBytes> {
@@ -595,8 +595,7 @@ impl VerifyingKey for PersistentSymmetricVerifyingKey {
 mod tests {
     use std::io::BufReader;
 
-    use rand::{Rng, SeedableRng};
-    use rand_chacha::ChaCha8Rng;
+    use rand::{RngExt, SeedableRng, rngs::ChaCha8Rng};
 
     use crate::{
         armor::{BlockType, Dearmor},
@@ -632,7 +631,7 @@ mod tests {
 
         let pp = PublicParams::AEAD(crate::types::AeadPublicParams {
             sym_alg: SYM_ALG,
-            fingerprint_seed: rng.r#gen(),
+            fingerprint_seed: rng.random(),
         });
 
         let inner = PubKeyInner::new(
@@ -645,7 +644,7 @@ mod tests {
         .expect("foo");
         let pk = PublicKey::from_inner(inner).expect("foo");
 
-        let key: [u8; SYM_ALG.key_size()] = rng.r#gen();
+        let key: [u8; SYM_ALG.key_size()] = rng.random();
 
         let plainsecret = SecretParams::Plain(PlainSecretParams::AEAD(aead_key::SecretKey {
             key: key.to_vec().into(),
