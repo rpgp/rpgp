@@ -324,7 +324,7 @@ pub fn verify(
         // (See https://www.rfc-editor.org/rfc/rfc9580.html#section-5.2.3.2-5)
         let min_hash_len = match field_size {
             // "[..] except in the case of NIST P-521, for which at least a 512-bit hash algorithm MUST be used"
-            521 => 512,
+            66 => 64,
 
             f => f,
         };
@@ -332,7 +332,7 @@ pub fn verify(
             bail!("ECDSA signature: invalid hash algorithm: {:?}", hash);
         };
         ensure!(
-            digest_size * 8 >= min_hash_len,
+            digest_size >= min_hash_len,
             "ECDSA signature: hash algorithm {:?} is too weak for key {:?}",
             hash,
             p
