@@ -19,8 +19,8 @@ use pgp::{
     },
     errors::Error,
     packet::{
-        KeyFlags, KnownFeatures, PacketHeader, Signature, SignatureType, Subpacket, SubpacketData,
-        UserAttribute, UserId,
+        KeyFlags, KnownFeatures, PacketHeader, PacketTrait, Signature, SignatureConfig,
+        SignatureType, Subpacket, SubpacketData, UserAttribute, UserId,
     },
     ser::Serialize,
     types::{
@@ -198,11 +198,11 @@ parse_dumps!(
     (
         test_parse_dumps_4,
         4,
-        17_498,
+        17_499,
         // - Elgamal verify - gets hidden?
         2,
         8,
-        3484,
+        3483,
         20_992
     ),
     (
@@ -1743,32 +1743,57 @@ fn test_unknown_ecdh_curve_oid() -> TestResult {
 fn test_bp_ecdsa_sec() -> TestResult {
     let _ = pretty_env_logger::try_init();
 
-    // This TSK has an ECDSA/bp primary and an ECDH/bp subkey
-    let (secret, _) =
-        SignedSecretKey::from_armor_single(File::open("./tests/ecdsa/bp256.sec")?).expect("parse");
+    for variant in ["bp256", "bp384"] {
+        // This TSK has an ECDSA/bp primary and an ECDH/bp subkey
+        let (secret, _) =
+            SignedSecretKey::from_armor_single(File::open(format!("./tests/ecdsa/{variant}.sec"))?)
+                .expect("parse");
 
-    assert_eq!(secret.secret_subkeys.len(), 1);
+        assert_eq!(secret.secret_subkeys.len(), 1);
 
-    assert_eq!(
-        secret.primary_key.fingerprint().to_string(),
-        "d08c672a677dcc7733735cb027077276467cda5f"
-    );
+        // serialize-parse roundtrip
+        let serialized = secret.to_bytes().expect("serialize");
+        let mut parsed = SignedSecretKey::from_bytes(&*serialized).expect("parse");
+        assert_eq!(secret, parsed);
 
-    assert_eq!(
-        secret.secret_subkeys[0].fingerprint().to_string(),
-        "8b8c2c4eecabf6c66806212cea9468b9f2fcb394"
-    );
+        // Add a user id
+        let user_id = UserId::from_str(PacketHeaderVersion::New, "new user id").expect("user id");
 
-    // serialize-parse roundtrip
-    let serialized = secret.to_bytes().expect("serialize");
-    let parsed = SignedSecretKey::from_bytes(&*serialized).expect("parse");
-    assert_eq!(secret, parsed);
+        let mut sig_cfg = SignatureConfig::v4(
+            SignatureType::CertPositive,
+            parsed.primary_key.public_key().algorithm(),
+            parsed.primary_key.public_key().public_params().hash_alg(),
+        );
+        sig_cfg.hashed_subpackets = vec![
+            Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::now()))?,
+            Subpacket::regular(SubpacketData::IssuerFingerprint(
+                parsed.primary_key.public_key().fingerprint(),
+            ))?,
+        ];
+
+        let binding_sig = sig_cfg.sign_certification(
+            &parsed.primary_key,
+            parsed.primary_key.public_key(),
+            &Password::empty(),
+            user_id.tag(),
+            &user_id,
+        )?;
+
+        parsed
+            .details
+            .users
+            .push(SignedUser::new(user_id, vec![binding_sig]));
+
+        // Assert that `parsed` has two user ids now, and that all self-signatures are valid
+        assert_eq!(parsed.details.users.len(), 2);
+        assert!(parsed.verify_bindings().is_ok());
+    }
 
     Ok(())
 }
 
 #[test]
-fn test_bp_ecdsa_pub() -> TestResult {
+fn test_bp_ecdsa_256_pub() -> TestResult {
     let _ = pretty_env_logger::try_init();
 
     // This TPK has an ECDSA/bp primary and an ECDH/bp subkey
@@ -1791,6 +1816,37 @@ fn test_bp_ecdsa_pub() -> TestResult {
     let serialized = public.to_bytes().expect("serialize");
     let parsed = SignedPublicKey::from_bytes(&*serialized).expect("parse");
     assert_eq!(public, parsed);
+
+    assert!(parsed.verify_bindings().is_ok());
+
+    Ok(())
+}
+#[test]
+fn test_bp_ecdsa_384_pub() -> TestResult {
+    let _ = pretty_env_logger::try_init();
+
+    // This TPK has an ECDSA/bp primary and an ECDH/bp subkey
+    let (public, _) =
+        SignedPublicKey::from_armor_single(File::open("./tests/ecdsa/bp384.pub")?).expect("parse");
+
+    assert_eq!(public.public_subkeys.len(), 1);
+
+    assert_eq!(
+        public.primary_key.fingerprint().to_string(),
+        "ddf547e133041540dcd7c1bc26ad507513a0e902"
+    );
+
+    assert_eq!(
+        public.public_subkeys[0].fingerprint().to_string(),
+        "7a3e2b4989caa993284a4a8f32d3356f201ceee2"
+    );
+
+    // serialize-parse roundtrip
+    let serialized = public.to_bytes().expect("serialize");
+    let parsed = SignedPublicKey::from_bytes(&*serialized).expect("parse");
+    assert_eq!(public, parsed);
+
+    assert!(parsed.verify_bindings().is_ok());
 
     Ok(())
 }

@@ -1,3 +1,5 @@
+use bp256::BrainpoolP256r1;
+use bp384::BrainpoolP384r1;
 use bytes::BytesMut;
 use ecdsa::SigningKey;
 use elliptic_curve::Generate;
@@ -36,6 +38,16 @@ pub enum SecretKey {
         #[cfg_attr(test, proptest(strategy = "tests::key_k256_gen()"))]
         k256::SecretKey,
     ),
+    BrainpoolP256(
+        #[debug("..")]
+        #[cfg_attr(test, proptest(strategy = "tests::key_bp256_gen()"))]
+        bp256::r1::SecretKey,
+    ),
+    BrainpoolP384(
+        #[debug("..")]
+        #[cfg_attr(test, proptest(strategy = "tests::key_bp384_gen()"))]
+        bp384::r1::SecretKey,
+    ),
     #[cfg_attr(test, proptest(skip))]
     Unsupported {
         #[zeroize(skip)]
@@ -62,6 +74,12 @@ impl TryFrom<&SecretKey> for EcdsaPublicParams {
                 key: p.public_key(),
             }),
             SecretKey::Secp256k1(p) => Ok(EcdsaPublicParams::Secp256k1 {
+                key: p.public_key(),
+            }),
+            SecretKey::BrainpoolP256(p) => Ok(EcdsaPublicParams::BrainpoolP256 {
+                key: p.public_key(),
+            }),
+            SecretKey::BrainpoolP384(p) => Ok(EcdsaPublicParams::BrainpoolP384 {
                 key: p.public_key(),
             }),
             SecretKey::Unsupported { curve, .. } => {
@@ -91,6 +109,14 @@ impl SecretKey {
                 let secret = k256::SecretKey::generate_from_rng(rng);
                 Ok(SecretKey::Secp256k1(secret))
             }
+            ECCCurve::BrainpoolP256r1 => {
+                let secret = bp256::r1::SecretKey::generate_from_rng(rng);
+                Ok(SecretKey::BrainpoolP256(secret))
+            }
+            ECCCurve::BrainpoolP384r1 => {
+                let secret = bp384::r1::SecretKey::generate_from_rng(rng);
+                Ok(SecretKey::BrainpoolP384(secret))
+            }
             _ => unsupported_err!("curve {:?} for ECDSA", curve),
         }
     }
@@ -117,6 +143,16 @@ impl SecretKey {
 
                 Ok(SecretKey::Secp256k1(secret))
             }
+            EcdsaPublicParams::BrainpoolP256 { .. } => {
+                let secret = bp256::r1::SecretKey::from_slice(d.as_ref())?;
+
+                Ok(SecretKey::BrainpoolP256(secret))
+            }
+            EcdsaPublicParams::BrainpoolP384 { .. } => {
+                let secret = bp384::r1::SecretKey::from_slice(d.as_ref())?;
+
+                Ok(SecretKey::BrainpoolP384(secret))
+            }
             EcdsaPublicParams::Unsupported { curve, .. } => {
                 let mpi_data = BytesMut::from(d.as_ref());
                 Ok(SecretKey::Unsupported {
@@ -133,6 +169,8 @@ impl SecretKey {
             Self::P384 { .. } => ECCCurve::P384,
             Self::P521 { .. } => ECCCurve::P521,
             Self::Secp256k1 { .. } => ECCCurve::Secp256k1,
+            Self::BrainpoolP256 { .. } => ECCCurve::BrainpoolP256r1,
+            Self::BrainpoolP384 { .. } => ECCCurve::BrainpoolP384r1,
             Self::Unsupported { curve, .. } => curve.clone(),
         }
     }
@@ -143,6 +181,8 @@ impl SecretKey {
             Self::P384 { .. } => Some(48),
             Self::P521 { .. } => Some(66),
             Self::Secp256k1 { .. } => Some(32),
+            Self::BrainpoolP256 { .. } => Some(32),
+            Self::BrainpoolP384 { .. } => Some(48),
             Self::Unsupported { .. } => None,
         }
     }
@@ -153,6 +193,8 @@ impl SecretKey {
             Self::P384(k) => Mpi::from_slice(k.to_bytes().as_ref()),
             Self::P521(k) => Mpi::from_slice(k.to_bytes().as_ref()),
             Self::Secp256k1(k) => Mpi::from_slice(k.to_bytes().as_ref()),
+            Self::BrainpoolP256(k) => Mpi::from_slice(k.to_bytes().as_ref()),
+            Self::BrainpoolP384(k) => Mpi::from_slice(k.to_bytes().as_ref()),
             Self::Unsupported { mpi_data, .. } => Mpi::from_slice(mpi_data),
         }
     }
@@ -164,6 +206,8 @@ impl SecretKey {
             Self::P384(k) => k.to_bytes().to_vec(),
             Self::P521(k) => k.to_bytes().to_vec(),
             Self::Secp256k1(k) => k.to_bytes().to_vec(),
+            Self::BrainpoolP256(k) => k.to_bytes().to_vec(),
+            Self::BrainpoolP384(k) => k.to_bytes().to_vec(),
             Self::Unsupported { mpi_data, .. } => mpi_data.to_vec(),
         }
     }
@@ -223,6 +267,22 @@ impl Signer for SecretKey {
             Self::Secp256k1(secret_key) => {
                 let secret = k256::ecdsa::SigningKey::from(secret_key);
                 let signature: k256::ecdsa::Signature = secret.sign_prehash(digest)?;
+                let (r, s) = signature.split_bytes();
+                (Mpi::from_slice(&r), Mpi::from_slice(&s))
+            }
+            Self::BrainpoolP256(secret_key) => {
+                use ecdsa::signature::hazmat::PrehashSigner;
+
+                let secret = ecdsa::SigningKey::from(secret_key);
+                let signature: ecdsa::Signature<BrainpoolP256r1> = secret.sign_prehash(digest)?;
+                let (r, s) = signature.split_bytes();
+                (Mpi::from_slice(&r), Mpi::from_slice(&s))
+            }
+            Self::BrainpoolP384(secret_key) => {
+                use ecdsa::signature::hazmat::PrehashSigner;
+
+                let secret = ecdsa::SigningKey::from(secret_key);
+                let signature: ecdsa::Signature<BrainpoolP384r1> = secret.sign_prehash(digest)?;
                 let (r, s) = signature.split_bytes();
                 (Mpi::from_slice(&r), Mpi::from_slice(&s))
             }
@@ -365,6 +425,50 @@ pub fn verify(
 
             Ok(())
         }
+        EcdsaPublicParams::BrainpoolP256 { key, .. } => {
+            const FLEN: usize = 32;
+            let [r, s] = sig else {
+                bail!("invalid signature: expected 2 values, got {}", sig.len());
+            };
+            let r = r.as_ref();
+            let s = s.as_ref();
+            ensure!(r.len() <= FLEN, "invalid R (len)");
+            ensure!(s.len() <= FLEN, "invalid S (len)");
+            // add padding if the values were encoded short
+            let mut sig_bytes = vec![0u8; FLEN - r.len()];
+            sig_bytes.extend_from_slice(r);
+            sig_bytes.resize(2 * FLEN - s.len(), 0);
+            sig_bytes.extend_from_slice(s);
+
+            let sig = ecdsa::Signature::<BrainpoolP256r1>::try_from(&sig_bytes[..])?;
+            let pk = ecdsa::VerifyingKey::from_affine(key.as_affine().to_owned())?;
+
+            pk.verify_prehash(hashed, &sig)?;
+
+            Ok(())
+        }
+        EcdsaPublicParams::BrainpoolP384 { key, .. } => {
+            const FLEN: usize = 48;
+            let [r, s] = sig else {
+                bail!("invalid signature: expected 2 values, got {}", sig.len());
+            };
+            let r = r.as_ref();
+            let s = s.as_ref();
+            ensure!(r.len() <= FLEN, "invalid R (len)");
+            ensure!(s.len() <= FLEN, "invalid S (len)");
+            // add padding if the values were encoded short
+            let mut sig_bytes = vec![0u8; FLEN - r.len()];
+            sig_bytes.extend_from_slice(r);
+            sig_bytes.resize(2 * FLEN - s.len(), 0);
+            sig_bytes.extend_from_slice(s);
+
+            let sig = ecdsa::Signature::<BrainpoolP384r1>::try_from(&sig_bytes[..])?;
+            let pk = ecdsa::VerifyingKey::from_affine(key.as_affine().to_owned())?;
+
+            pk.verify_prehash(hashed, &sig)?;
+
+            Ok(())
+        }
         EcdsaPublicParams::Unsupported { curve, .. } => {
             unsupported_err!("curve {:?} for ECDSA", curve.to_string())
         }
@@ -402,6 +506,20 @@ mod tests {
         pub fn key_k256_gen()(seed: u64) -> k256::SecretKey {
             let mut rng = rand::rngs::ChaCha8Rng::seed_from_u64(seed);
             k256::SecretKey::generate_from_rng(&mut rng)
+        }
+    }
+
+    prop_compose! {
+        pub fn key_bp256_gen()(seed: u64) -> bp256::r1::SecretKey {
+            let mut rng = rand::rngs::ChaCha8Rng::seed_from_u64(seed);
+            bp256::r1::SecretKey::generate_from_rng(&mut rng)
+        }
+    }
+
+    prop_compose! {
+        pub fn key_bp384_gen()(seed: u64) -> bp384::r1::SecretKey {
+            let mut rng = rand::rngs::ChaCha8Rng::seed_from_u64(seed);
+            bp384::r1::SecretKey::generate_from_rng(&mut rng)
         }
     }
 }

@@ -1,5 +1,7 @@
 use std::io::{self, BufRead};
 
+use bp256::BrainpoolP256r1;
+use bp384::BrainpoolP384r1;
 use byteorder::WriteBytesExt;
 use bytes::Bytes;
 use elliptic_curve::sec1::ToSec1Point;
@@ -32,6 +34,14 @@ pub enum EcdsaPublicParams {
         #[cfg_attr(test, proptest(strategy = "tests::k256_pub_gen()"))]
         key: k256::PublicKey,
     },
+    BrainpoolP256 {
+        #[cfg_attr(test, proptest(strategy = "tests::bp256_pub_gen()"))]
+        key: elliptic_curve::PublicKey<BrainpoolP256r1>,
+    },
+    BrainpoolP384 {
+        #[cfg_attr(test, proptest(strategy = "tests::bp384_pub_gen()"))]
+        key: elliptic_curve::PublicKey<BrainpoolP384r1>,
+    },
     #[cfg_attr(test, proptest(skip))]
     Unsupported {
         curve: ECCCurve,
@@ -56,6 +66,8 @@ impl EcdsaPublicParams {
             Self::P384 { .. } => ECCCurve::P384,
             Self::P521 { .. } => ECCCurve::P521,
             Self::Secp256k1 { .. } => ECCCurve::Secp256k1,
+            Self::BrainpoolP256 { .. } => ECCCurve::BrainpoolP256r1,
+            Self::BrainpoolP384 { .. } => ECCCurve::BrainpoolP384r1,
             Self::Unsupported { curve, .. } => curve.clone(),
         }
     }
@@ -109,6 +121,26 @@ impl EcdsaPublicParams {
                 let public = k256::PublicKey::from_sec1_bytes(&key)?;
                 Ok(EcdsaPublicParams::Secp256k1 { key: public })
             }
+            ECCCurve::BrainpoolP256r1 => {
+                let p = Mpi::try_from_reader(&mut i)?;
+                let mut key = [0u8; 65];
+                key.get_mut(..p.len())
+                    .ok_or_else(|| format_err!("invalid public key length"))?
+                    .copy_from_slice(p.as_ref());
+
+                let public = elliptic_curve::PublicKey::<BrainpoolP256r1>::from_sec1_bytes(&key)?;
+                Ok(EcdsaPublicParams::BrainpoolP256 { key: public })
+            }
+            ECCCurve::BrainpoolP384r1 => {
+                let p = Mpi::try_from_reader(&mut i)?;
+                let mut key = [0u8; 97];
+                key.get_mut(..p.len())
+                    .ok_or_else(|| format_err!("invalid public key length"))?
+                    .copy_from_slice(p.as_ref());
+
+                let public = elliptic_curve::PublicKey::<BrainpoolP384r1>::from_sec1_bytes(&key)?;
+                Ok(EcdsaPublicParams::BrainpoolP384 { key: public })
+            }
             _ => {
                 let opaque = if let Some(pub_len) = len {
                     i.take_bytes(pub_len)?.freeze()
@@ -128,6 +160,8 @@ impl EcdsaPublicParams {
             EcdsaPublicParams::P384 { .. } => Some(48),
             EcdsaPublicParams::P521 { .. } => Some(66),
             EcdsaPublicParams::Secp256k1 { .. } => Some(32),
+            EcdsaPublicParams::BrainpoolP256 { .. } => Some(32),
+            EcdsaPublicParams::BrainpoolP384 { .. } => Some(48),
             EcdsaPublicParams::Unsupported { .. } => None,
         }
     }
@@ -140,6 +174,8 @@ impl Serialize for EcdsaPublicParams {
             EcdsaPublicParams::P384 { .. } => ECCCurve::P384.oid(),
             EcdsaPublicParams::P521 { .. } => ECCCurve::P521.oid(),
             EcdsaPublicParams::Secp256k1 { .. } => ECCCurve::Secp256k1.oid(),
+            EcdsaPublicParams::BrainpoolP256 { .. } => ECCCurve::BrainpoolP256r1.oid(),
+            EcdsaPublicParams::BrainpoolP384 { .. } => ECCCurve::BrainpoolP384r1.oid(),
             EcdsaPublicParams::Unsupported { curve, .. } => curve.oid(),
         };
 
@@ -163,6 +199,14 @@ impl Serialize for EcdsaPublicParams {
                 let p = Mpi::from_slice(key.to_sec1_point(false).as_bytes());
                 p.to_writer(writer)?;
             }
+            EcdsaPublicParams::BrainpoolP256 { key, .. } => {
+                let p = Mpi::from_slice(key.to_sec1_point(false).as_bytes());
+                p.to_writer(writer)?;
+            }
+            EcdsaPublicParams::BrainpoolP384 { key, .. } => {
+                let p = Mpi::from_slice(key.to_sec1_point(false).as_bytes());
+                p.to_writer(writer)?;
+            }
             EcdsaPublicParams::Unsupported { opaque, .. } => {
                 writer.write_all(opaque)?;
             }
@@ -177,6 +221,8 @@ impl Serialize for EcdsaPublicParams {
             EcdsaPublicParams::P384 { .. } => ECCCurve::P384.oid(),
             EcdsaPublicParams::P521 { .. } => ECCCurve::P521.oid(),
             EcdsaPublicParams::Secp256k1 { .. } => ECCCurve::Secp256k1.oid(),
+            EcdsaPublicParams::BrainpoolP256 { .. } => ECCCurve::BrainpoolP256r1.oid(),
+            EcdsaPublicParams::BrainpoolP384 { .. } => ECCCurve::BrainpoolP384r1.oid(),
             EcdsaPublicParams::Unsupported { curve, .. } => curve.oid(),
         };
 
@@ -197,6 +243,14 @@ impl Serialize for EcdsaPublicParams {
                 sum += p.write_len();
             }
             EcdsaPublicParams::Secp256k1 { key, .. } => {
+                let p = Mpi::from_slice(key.to_sec1_point(false).as_bytes());
+                sum += p.write_len();
+            }
+            EcdsaPublicParams::BrainpoolP256 { key, .. } => {
+                let p = Mpi::from_slice(key.to_sec1_point(false).as_bytes());
+                sum += p.write_len();
+            }
+            EcdsaPublicParams::BrainpoolP384 { key, .. } => {
                 let p = Mpi::from_slice(key.to_sec1_point(false).as_bytes());
                 sum += p.write_len();
             }
@@ -241,6 +295,20 @@ mod tests {
         pub fn k256_pub_gen()(seed: u64) -> k256::PublicKey {
             let mut rng = rand::rngs::ChaCha8Rng::seed_from_u64(seed);
             k256::SecretKey::generate_from_rng(&mut rng).public_key()
+        }
+    }
+
+    proptest::prop_compose! {
+        pub fn bp256_pub_gen()(seed: u64) -> elliptic_curve::PublicKey<BrainpoolP256r1>{
+            let mut rng = rand::rngs::ChaCha8Rng::seed_from_u64(seed);
+            bp256::r1::SecretKey::generate_from_rng(&mut rng).public_key()
+        }
+    }
+
+    proptest::prop_compose! {
+        pub fn bp384_pub_gen()(seed: u64) -> elliptic_curve::PublicKey<BrainpoolP384r1>{
+            let mut rng = rand::rngs::ChaCha8Rng::seed_from_u64(seed);
+            bp384::r1::SecretKey::generate_from_rng(&mut rng).public_key()
         }
     }
 

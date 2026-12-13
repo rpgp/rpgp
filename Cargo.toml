@@ -46,6 +46,8 @@ aead = { version = "0.6", default-features = false, features = ["bytes", "rand_c
 argon2 = { version = "0.6", default-features = false, features = ["alloc", "zeroize"] }
 block-padding = "0.4.0"
 blowfish = "0.10"
+bp256 = { version = "0.14", default-features = false, features = ["arithmetic", "sha256"] }
+bp384 = { version = "0.14", default-features = false, features = ["arithmetic", "sha384"] }
 camellia = "0.2"
 cast5 = "0.12"
 cfb-mode = "0.9"

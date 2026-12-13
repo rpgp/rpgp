@@ -179,7 +179,12 @@ impl SecretKeyParamsBuilder {
                     }
                 }
                 KeyType::ECDSA(curve) => match curve {
-                    ECCCurve::P256 | ECCCurve::P384 | ECCCurve::P521 | ECCCurve::Secp256k1 => {}
+                    ECCCurve::P256
+                    | ECCCurve::P384
+                    | ECCCurve::P521
+                    | ECCCurve::Secp256k1
+                    | ECCCurve::BrainpoolP256r1
+                    | ECCCurve::BrainpoolP384r1 => {}
                     _ => return Err(format!("Curve {} is not supported for ECDSA", curve.name())),
                 },
                 _ => {}
@@ -1118,6 +1123,32 @@ mod tests {
                 ECCCurve::Curve25519Legacy, // we don't currently support ECDH over Secp256k1
                 KeyVersion::V4,             // use of secp256k1 isn't specified in RFC 9580
             );
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn key_gen_ecdsa_brainpool_p256() {
+        let mut rng = &mut ChaCha8Rng::seed_from_u64(0);
+
+        for v in [KeyVersion::V4, KeyVersion::V6] {
+            for _ in 0..=175 {
+                // TODO: switch ECDH to ECCCurve::BrainpoolP256r1 once it's implemented
+                gen_ecdsa_ecdh(&mut rng, ECCCurve::BrainpoolP256r1, ECCCurve::P256, v);
+            }
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn key_gen_ecdsa_brainpool_p384() {
+        let mut rng = &mut ChaCha8Rng::seed_from_u64(0);
+
+        for v in [KeyVersion::V4, KeyVersion::V6] {
+            for _ in 0..100 {
+                // TODO: switch ECDH to ECCCurve::BrainpoolP384r1 once it's implemented
+                gen_ecdsa_ecdh(&mut rng, ECCCurve::BrainpoolP384r1, ECCCurve::P384, v);
+            }
         }
     }
 
