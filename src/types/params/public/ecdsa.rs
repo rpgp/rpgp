@@ -4,7 +4,10 @@ use bp256::BrainpoolP256r1;
 use bp384::BrainpoolP384r1;
 use byteorder::WriteBytesExt;
 use bytes::Bytes;
-use elliptic_curve::sec1::ToSec1Point;
+use elliptic_curve::{
+    AffinePoint, CurveArithmetic, FieldBytesSize,
+    sec1::{FromSec1Point, ModulusSize, ToSec1Point},
+};
 
 use crate::{
     crypto::ecc_curve::{ECCCurve, ecc_curve_from_oid},
@@ -72,6 +75,23 @@ impl EcdsaPublicParams {
         }
     }
 
+    fn read_ecc_public_key<const LEN: usize, C, B: BufRead>(
+        mut i: B,
+    ) -> Result<elliptic_curve::PublicKey<C>>
+    where
+        C: CurveArithmetic,
+        FieldBytesSize<C>: ModulusSize,
+        AffinePoint<C>: FromSec1Point<C> + ToSec1Point<C>,
+    {
+        let p = Mpi::try_from_reader(&mut i)?;
+        let mut key = [0u8; LEN];
+        key.get_mut(..p.len())
+            .ok_or_else(|| format_err!("invalid public key length"))?
+            .copy_from_slice(p.as_ref());
+
+        Ok(elliptic_curve::PublicKey::from_sec1_bytes(&key)?)
+    }
+
     /// Ref: <https://www.rfc-editor.org/rfc/rfc9580.html#name-algorithm-specific-part-for-ec>
     pub fn try_from_reader<B: BufRead>(mut i: B, len: Option<usize>) -> Result<Self> {
         // a one-octet size of the following field
@@ -82,64 +102,28 @@ impl EcdsaPublicParams {
 
         match curve {
             ECCCurve::P256 => {
-                let p = Mpi::try_from_reader(&mut i)?;
-                let mut key = [0u8; 65];
-                key.get_mut(..p.len())
-                    .ok_or_else(|| format_err!("invalid public key length"))?
-                    .copy_from_slice(p.as_ref());
-
-                let public = p256::PublicKey::from_sec1_bytes(&key)?;
-                Ok(EcdsaPublicParams::P256 { key: public })
+                let key = Self::read_ecc_public_key::<65, _, _>(i)?;
+                Ok(EcdsaPublicParams::P256 { key })
             }
             ECCCurve::P384 => {
-                let p = Mpi::try_from_reader(&mut i)?;
-                let mut key = [0u8; 97];
-                key.get_mut(..p.len())
-                    .ok_or_else(|| format_err!("invalid public key length"))?
-                    .copy_from_slice(p.as_ref());
-
-                let public = p384::PublicKey::from_sec1_bytes(&key)?;
-                Ok(EcdsaPublicParams::P384 { key: public })
+                let key = Self::read_ecc_public_key::<97, _, _>(i)?;
+                Ok(EcdsaPublicParams::P384 { key })
             }
             ECCCurve::P521 => {
-                let p = Mpi::try_from_reader(&mut i)?;
-                let mut key = [0u8; 133];
-                key.get_mut(..p.len())
-                    .ok_or_else(|| format_err!("invalid public key length"))?
-                    .copy_from_slice(p.as_ref());
-
-                let public = p521::PublicKey::from_sec1_bytes(&key)?;
-                Ok(EcdsaPublicParams::P521 { key: public })
+                let key = Self::read_ecc_public_key::<133, _, _>(i)?;
+                Ok(EcdsaPublicParams::P521 { key })
             }
             ECCCurve::Secp256k1 => {
-                let p = Mpi::try_from_reader(&mut i)?;
-                let mut key = [0u8; 65];
-                key.get_mut(..p.len())
-                    .ok_or_else(|| format_err!("invalid public key length"))?
-                    .copy_from_slice(p.as_ref());
-
-                let public = k256::PublicKey::from_sec1_bytes(&key)?;
-                Ok(EcdsaPublicParams::Secp256k1 { key: public })
+                let key = Self::read_ecc_public_key::<65, _, _>(i)?;
+                Ok(EcdsaPublicParams::Secp256k1 { key })
             }
             ECCCurve::BrainpoolP256r1 => {
-                let p = Mpi::try_from_reader(&mut i)?;
-                let mut key = [0u8; 65];
-                key.get_mut(..p.len())
-                    .ok_or_else(|| format_err!("invalid public key length"))?
-                    .copy_from_slice(p.as_ref());
-
-                let public = elliptic_curve::PublicKey::<BrainpoolP256r1>::from_sec1_bytes(&key)?;
-                Ok(EcdsaPublicParams::BrainpoolP256 { key: public })
+                let key = Self::read_ecc_public_key::<65, _, _>(i)?;
+                Ok(EcdsaPublicParams::BrainpoolP256 { key })
             }
             ECCCurve::BrainpoolP384r1 => {
-                let p = Mpi::try_from_reader(&mut i)?;
-                let mut key = [0u8; 97];
-                key.get_mut(..p.len())
-                    .ok_or_else(|| format_err!("invalid public key length"))?
-                    .copy_from_slice(p.as_ref());
-
-                let public = elliptic_curve::PublicKey::<BrainpoolP384r1>::from_sec1_bytes(&key)?;
-                Ok(EcdsaPublicParams::BrainpoolP384 { key: public })
+                let key = Self::read_ecc_public_key::<97, _, _>(i)?;
+                Ok(EcdsaPublicParams::BrainpoolP384 { key })
             }
             _ => {
                 let opaque = if let Some(pub_len) = len {
