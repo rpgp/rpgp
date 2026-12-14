@@ -10,7 +10,9 @@ use crate::{
         UserAttribute, UserId,
     },
     ser::Serialize,
-    types::{self, CompressionAlgorithm, KeyVersion, Password, SigningKey, Timestamp},
+    types::{
+        self, CompressionAlgorithm, ExpirationDuration, KeyVersion, Password, SigningKey, Timestamp,
+    },
 };
 
 /// This specifies associated user id and attribute components, plus some metadata for producing
@@ -26,6 +28,7 @@ pub struct KeyDetails {
     preferred_hash_algorithms: SmallVec<[HashAlgorithm; 8]>,
     preferred_compression_algorithms: SmallVec<[CompressionAlgorithm; 8]>,
     preferred_aead_algorithms: SmallVec<[(SymmetricKeyAlgorithm, AeadAlgorithm); 4]>,
+    key_expiration: ExpirationDuration,
 }
 
 impl KeyDetails {
@@ -51,7 +54,18 @@ impl KeyDetails {
             preferred_hash_algorithms,
             preferred_compression_algorithms,
             preferred_aead_algorithms,
+            key_expiration: ExpirationDuration::NoExpiration,
         }
+    }
+
+    /// Sets the key expiration time of the primary key, counted from its creation time.
+    ///
+    /// It is written as a Key Expiration Time subpacket into the self-signatures that carry
+    /// the key's metadata (the User ID self-signatures of a v4 key, the direct key signature
+    /// of a v6 key). [`ExpirationDuration::NoExpiration`], the default, writes no subpacket.
+    pub fn with_key_expiration(mut self, key_expiration: ExpirationDuration) -> Self {
+        self.key_expiration = key_expiration;
+        self
     }
 
     pub fn sign<R, S, K>(
@@ -67,7 +81,7 @@ impl KeyDetails {
         K: types::KeyDetails + Serialize,
     {
         let subpackets_with_metadata = || -> Result<Vec<Subpacket>> {
-            Ok(vec![
+            let mut subpackets = vec![
                 Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::now()))?,
                 Subpacket::regular(SubpacketData::IssuerFingerprint(key.fingerprint()))?,
                 Subpacket::regular(SubpacketData::KeyFlags(self.keyflags.clone()))?,
@@ -84,7 +98,13 @@ impl KeyDetails {
                 Subpacket::regular(SubpacketData::PreferredAeadAlgorithms(
                     self.preferred_aead_algorithms.clone(),
                 ))?,
-            ])
+            ];
+            if self.key_expiration != ExpirationDuration::NoExpiration {
+                subpackets.push(Subpacket::regular(SubpacketData::KeyExpirationTime(
+                    self.key_expiration,
+                ))?);
+            }
+            Ok(subpackets)
         };
 
         let basic_subpackets = || -> Result<Vec<Subpacket>> {
