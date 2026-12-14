@@ -550,3 +550,44 @@ fn v6_key_rejects_v4_subkey() {
     let input = [head, parts.sub1.clone()].concat();
     SignedPublicKey::from_bytes(&*input).expect_err("v4 subkey in v6 key");
 }
+
+#[test]
+fn v4_key_rejects_v6_subkey() {
+    let mut rng = ChaCha8Rng::seed_from_u64(0);
+    let key = SecretKeyParamsBuilder::default()
+        .version(KeyVersion::V6)
+        .key_type(KeyType::Ed25519)
+        .can_certify(true)
+        .primary_user_id("Alice <alice@example.org>".into())
+        .subkey(
+            SubkeyParamsBuilder::default()
+                .version(KeyVersion::V6)
+                .key_type(KeyType::Ed25519)
+                .can_sign(true)
+                .build()
+                .unwrap(),
+        )
+        .build()
+        .unwrap()
+        .generate(&mut rng)
+        .unwrap();
+
+    // The v6 subkey with its binding signature: the last two packets of each serialization
+    let v6_public = split(&SignedPublicKey::from(key.clone()).to_bytes().unwrap());
+    let v6_secret = split(&key.to_bytes().unwrap());
+    let public_sub = v6_public[v6_public.len() - 2..].concat();
+    let secret_sub = v6_secret[v6_secret.len() - 2..].concat();
+
+    let (v4_key, parts) = parts();
+    let v4_secret = split(&v4_key.to_bytes().unwrap());
+    let secret_head = v4_secret[..3].concat();
+
+    SignedPublicKey::from_bytes(&*parts.head).expect("valid v4 key");
+    SignedSecretKey::from_bytes(&*secret_head).expect("valid v4 secret key");
+
+    let input = [parts.head.clone(), public_sub].concat();
+    SignedPublicKey::from_bytes(&*input).expect_err("v6 subkey in v4 key");
+
+    let input = [secret_head, secret_sub].concat();
+    SignedSecretKey::from_bytes(&*input).expect_err("v6 secret subkey in v4 key");
+}
