@@ -4,7 +4,7 @@ use crate::{
     composed::{KeyDetails, SignedPublicSubKey, SignedSecretKey, SignedSecretSubKey},
     errors::Result,
     packet::{self, KeyFlags, Signature},
-    types::Password,
+    types::{ExpirationDuration, Password},
 };
 
 /// Internal building block to represent the components of a "Transferable Secret Key (TSK)"
@@ -13,16 +13,36 @@ use crate::{
 pub(super) struct RawSecretKey {
     primary_key: packet::SecretKey,
     details: KeyDetails,
-    public_subkeys: Vec<(packet::PublicSubkey, KeyFlags, Option<Signature>)>,
-    secret_subkeys: Vec<(packet::SecretSubkey, KeyFlags, Option<Signature>)>,
+    public_subkeys: Vec<(
+        packet::PublicSubkey,
+        KeyFlags,
+        ExpirationDuration,
+        Option<Signature>,
+    )>,
+    secret_subkeys: Vec<(
+        packet::SecretSubkey,
+        KeyFlags,
+        ExpirationDuration,
+        Option<Signature>,
+    )>,
 }
 
 impl RawSecretKey {
     pub(super) fn new(
         primary_key: packet::SecretKey,
         details: KeyDetails,
-        public_subkeys: Vec<(packet::PublicSubkey, KeyFlags, Option<Signature>)>,
-        secret_subkeys: Vec<(packet::SecretSubkey, KeyFlags, Option<Signature>)>,
+        public_subkeys: Vec<(
+            packet::PublicSubkey,
+            KeyFlags,
+            ExpirationDuration,
+            Option<Signature>,
+        )>,
+        secret_subkeys: Vec<(
+            packet::SecretSubkey,
+            KeyFlags,
+            ExpirationDuration,
+            Option<Signature>,
+        )>,
     ) -> Self {
         RawSecretKey {
             primary_key,
@@ -43,14 +63,15 @@ impl RawSecretKey {
         let public_subkeys = self
             .public_subkeys
             .into_iter()
-            .map(|(sub_key, keyflags, embedded)| {
+            .map(|(sub_key, keyflags, key_expiration, embedded)| {
                 // Produce a Subkey Binding Signature (Type ID 0x18), to bind this subkey to a primary key
-                let signature = sub_key.sign(
+                let signature = sub_key.sign_with_key_expiration(
                     rng,
                     &primary_key,
                     primary_key.public_key(),
                     key_pw,
                     keyflags,
+                    key_expiration,
                     embedded,
                 )?;
                 Ok(SignedPublicSubKey {
@@ -62,14 +83,15 @@ impl RawSecretKey {
         let secret_subkeys = self
             .secret_subkeys
             .into_iter()
-            .map(|(sub_key, keyflags, embedded)| {
+            .map(|(sub_key, keyflags, key_expiration, embedded)| {
                 // Produce a Subkey Binding Signature (Type ID 0x18), to bind this subkey to a primary key
-                let signature = sub_key.sign(
+                let signature = sub_key.sign_with_key_expiration(
                     rng,
                     &primary_key,
                     primary_key.public_key(),
                     key_pw,
                     keyflags,
+                    key_expiration,
                     embedded,
                 )?;
                 Ok(SignedSecretSubKey {

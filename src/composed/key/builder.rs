@@ -70,6 +70,12 @@ pub struct SecretKeyParams {
     // -- Metadata for the primary key
     #[builder(default = "Timestamp::now()")]
     created_at: Timestamp,
+    /// Key expiration time of the primary key, counted from `created_at`.
+    ///
+    /// Written as a Key Expiration Time subpacket into the primary key's self-signatures.
+    /// The default is no expiration, and then no such subpacket is written.
+    #[builder(default)]
+    key_expiration: types::ExpirationDuration,
     #[builder(default = "true")]
     feature_seipd_v1: bool,
     #[builder(default)]
@@ -132,6 +138,12 @@ pub struct SubkeyParams {
     // -- Metadata for the primary key
     #[builder(default = "Timestamp::now()")]
     created_at: Timestamp,
+    /// Key expiration time of this subkey, counted from its `created_at`.
+    ///
+    /// Written as a Key Expiration Time subpacket into the subkey binding signature.
+    /// The default is no expiration, and then no such subpacket is written.
+    #[builder(default)]
+    key_expiration: types::ExpirationDuration,
 
     // -- Password-locking of this subkey
     #[builder(default)]
@@ -327,7 +339,8 @@ impl SecretKeyParams {
                 self.preferred_hash_algorithms,
                 self.preferred_compression_algorithms,
                 self.preferred_aead_algorithms,
-            ),
+            )
+            .with_key_expiration(self.key_expiration),
             Default::default(),
             self.subkeys
                 .into_iter()
@@ -367,7 +380,7 @@ impl SecretKeyParams {
                         sub.set_password_with_s2k(&passphrase.as_str().into(), s2k)?;
                     }
 
-                    Ok((sub, keyflags, embedded))
+                    Ok((sub, keyflags, subkey.key_expiration, embedded))
                 })
                 .collect::<Result<Vec<_>>>()?,
         );
@@ -647,7 +660,7 @@ mod tests {
     use crate::{
         composed::{Deserializable, SignedPublicKey, SignedSecretKey},
         packet::Features,
-        types::KeyVersion,
+        types::{ExpirationDuration, KeyVersion},
     };
 
     #[test]
@@ -1377,6 +1390,94 @@ mod tests {
         signed_public_key
             .verify_bindings()
             .expect("invalid public key");
+    }
+
+    /// Generates a key whose primary and subkey expire, and checks that each expiry is in the
+    /// self-signature that carries it, and that a key without an expiry gets no such subpacket.
+    fn check_key_expiration(version: KeyVersion) {
+        use std::num::NonZero;
+
+        let mut rng = ChaCha8Rng::seed_from_u64(0);
+        let primary_expiry = ExpirationDuration::from_days(NonZero::new(730).unwrap());
+        let subkey_expiry = ExpirationDuration::from_days(NonZero::new(365).unwrap());
+
+        let params = |primary: ExpirationDuration, subkey: ExpirationDuration| {
+            SecretKeyParamsBuilder::default()
+                .version(version)
+                .key_type(KeyType::Ed25519)
+                .can_certify(true)
+                .can_sign(true)
+                .primary_user_id("alice".into())
+                .key_expiration(primary)
+                .subkey(
+                    SubkeyParamsBuilder::default()
+                        .version(version)
+                        .key_type(KeyType::X25519)
+                        .can_encrypt(EncryptionCaps::All)
+                        .key_expiration(subkey)
+                        .build()
+                        .unwrap(),
+                )
+                .build()
+                .unwrap()
+        };
+
+        let expiring = params(primary_expiry, subkey_expiry)
+            .generate(&mut rng)
+            .expect("failed to generate secret key");
+        expiring.verify_bindings().expect("invalid secret key");
+
+        // The key's metadata, and so its expiry, sits on the direct key signature of a v6 key
+        // and on the User ID self-signature of a v4 key.
+        let metadata_sig = match version {
+            KeyVersion::V6 => expiring.details.direct_signatures.first().unwrap(),
+            _ => expiring.details.users[0].signatures.first().unwrap(),
+        };
+        assert_eq!(metadata_sig.key_expiration_time(), Some(primary_expiry));
+
+        let binding = expiring.secret_subkeys[0].signatures.first().unwrap();
+        assert_eq!(binding.key_expiration_time(), Some(subkey_expiry));
+
+        // Both survive the trip to a public key and back through armor.
+        let public = expiring.to_public_key();
+        let armored = public.to_armored_string(None.into()).unwrap();
+        let (parsed, _) = SignedPublicKey::from_string(&armored).unwrap();
+        parsed.verify_bindings().expect("invalid public key");
+        let binding = parsed.public_subkeys[0].signatures.first().unwrap();
+        assert_eq!(binding.key_expiration_time(), Some(subkey_expiry));
+
+        // No expiry asked for: no Key Expiration Time subpacket anywhere.
+        let lasting = params(
+            ExpirationDuration::NoExpiration,
+            ExpirationDuration::NoExpiration,
+        )
+        .generate(&mut rng)
+        .expect("failed to generate secret key");
+        let sigs = lasting
+            .details
+            .direct_signatures
+            .iter()
+            .chain(
+                lasting
+                    .details
+                    .users
+                    .iter()
+                    .flat_map(|u| u.signatures.iter()),
+            )
+            .chain(lasting.secret_subkeys[0].signatures.iter());
+        for sig in sigs {
+            assert_eq!(sig.key_expiration_time(), None);
+        }
+    }
+
+    #[test]
+    fn key_expiration_v4() {
+        check_key_expiration(KeyVersion::V4);
+    }
+
+    #[test]
+    fn key_expiration_v6() {
+        check_key_expiration(KeyVersion::V6);
     }
 
     #[test]

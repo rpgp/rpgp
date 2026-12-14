@@ -585,6 +585,35 @@ impl SecretSubkey {
             embedded,
         )
     }
+
+    /// Produce a Subkey Binding Signature (Type ID 0x18) that also carries a Key Expiration Time
+    /// subpacket for this subkey, unless `key_expiration` is
+    /// [`ExpirationDuration::NoExpiration`](crate::types::ExpirationDuration::NoExpiration).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn sign_with_key_expiration<R: CryptoRng + ?Sized, S, K>(
+        &self,
+        rng: &mut R,
+        primary_sec_key: &S,
+        primary_pub_key: &K,
+        key_pw: &Password,
+        keyflags: KeyFlags,
+        key_expiration: crate::types::ExpirationDuration,
+        embedded: Option<Signature>,
+    ) -> Result<Signature>
+    where
+        S: SigningKey,
+        K: KeyDetails + Serialize,
+    {
+        self.details.sign_with_key_expiration(
+            rng,
+            primary_sec_key,
+            primary_pub_key,
+            key_pw,
+            keyflags,
+            key_expiration,
+            embedded,
+        )
+    }
 }
 
 impl DecryptionKey for SecretKey {
