@@ -460,21 +460,13 @@ impl PlainSecretParams {
                 let mut fingerprint = recipient_fp.as_bytes(); // normally: the recipient fp
 
                 #[cfg(feature = "draft-wussler-openpgp-forwarding")]
-                match &params.curve_params {
-                    EcdhPublicParamsCurve::Curve25519Legacy { .. }
-                    | EcdhPublicParamsCurve::P384 { .. }
-                    | EcdhPublicParamsCurve::P521 { .. } => {
-                        if let crate::types::EcdhKdfType::Replaced {
-                            replacement_fingerprint,
-                        } = &params.ecdh_kdf_type
-                        {
-                            // A replacement fingerprint is set in the key, we use it in the KDF.
-                            // See <https://datatracker.ietf.org/doc/html/draft-wussler-openpgp-forwarding#name-decrypting-forwarded-messag>
-                            fingerprint = &replacement_fingerprint[..];
-                        }
-                    }
-
-                    _ => {}
+                if let crate::types::EcdhKdfType::Replaced {
+                    replacement_fingerprint,
+                } = &params.ecdh_kdf_type
+                {
+                    // A replacement fingerprint is set in the key, we use it in the KDF.
+                    // See <https://datatracker.ietf.org/doc/html/draft-wussler-openpgp-forwarding#name-decrypting-forwarded-messag>
+                    fingerprint = &replacement_fingerprint[..];
                 }
 
                 priv_key.decrypt(ecdh::EncryptionFields {

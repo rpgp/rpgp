@@ -279,18 +279,9 @@ impl EcdhPublicParams {
                     0x01 => EcdhKdfType::Native,
 
                     #[cfg(feature = "draft-wussler-openpgp-forwarding")]
-                    0xff => {
-                        crate::errors::ensure!(
-                            [ECCCurve::Curve25519Legacy, ECCCurve::P384, ECCCurve::P521]
-                                .contains(&curve),
-                            "unexpected curve for forwardee key {}",
-                            curve
-                        );
-
-                        EcdhKdfType::Replaced {
-                            replacement_fingerprint: i.read_arr()?,
-                        }
-                    }
+                    0xff => EcdhKdfType::Replaced {
+                        replacement_fingerprint: i.read_arr()?,
+                    },
 
                     typ => bail!("unexpected ECDH KDF type {}", typ),
                 };
