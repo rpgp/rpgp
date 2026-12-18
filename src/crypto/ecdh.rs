@@ -216,7 +216,7 @@ impl SecretKey {
             | EcdhPublicParamsCurve::Brainpool384 { .. }
             | EcdhPublicParamsCurve::Brainpool512 { .. }
             | EcdhPublicParamsCurve::Unsupported { .. } => {
-                let curve = pub_params.curve();
+                let curve = pub_params.curve_params.curve();
                 let mpi_data = BytesMut::from(d.as_ref());
                 Ok(SecretKey::Unsupported { curve, mpi_data })
             }
@@ -660,7 +660,12 @@ pub fn encrypt<R: CryptoRng + ?Sized>(
         hash
     );
 
-    let param = build_ecdh_param(&params.curve().oid(), alg_sym, hash, fingerprint);
+    let param = build_ecdh_param(
+        &params.curve_params.curve().oid(),
+        alg_sym,
+        hash,
+        fingerprint,
+    );
 
     // Perform key derivation
     let z = kdf(hash, &shared_secret, alg_sym.key_size(), &param)?;

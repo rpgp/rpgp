@@ -521,7 +521,7 @@ pub(crate) fn encrypt<R: CryptoRng + ?Sized, K: KeyDetails>(
                     // listed curve that announces a different KDF or KEK parameter.
                     //
                     // (See https://www.rfoc-editor.org/rfc/rfc9580.html#section-11.5.1-2)
-                    let curve = params.curve();
+                    let curve = params.curve_params.curve();
                     match &params.curve_params {
                         EcdhPublicParamsCurve::Curve25519Legacy { .. }
                         | EcdhPublicParamsCurve::P256 { .. }

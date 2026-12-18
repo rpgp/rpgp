@@ -101,9 +101,65 @@ pub enum EcdhPublicParamsCurve {
     },
 }
 
+impl EcdhPublicParamsCurve {
+    /// Get the `ECCCurve` that this key is based on
+    pub fn curve(&self) -> ECCCurve {
+        match &self {
+            EcdhPublicParamsCurve::Curve25519Legacy { .. } => ECCCurve::Curve25519Legacy,
+            EcdhPublicParamsCurve::P256 { .. } => ECCCurve::P256,
+            EcdhPublicParamsCurve::P384 { .. } => ECCCurve::P384,
+            EcdhPublicParamsCurve::P521 { .. } => ECCCurve::P521,
+            EcdhPublicParamsCurve::Brainpool256 { .. } => ECCCurve::BrainpoolP256r1,
+            EcdhPublicParamsCurve::Brainpool384 { .. } => ECCCurve::BrainpoolP384r1,
+            EcdhPublicParamsCurve::Brainpool512 { .. } => ECCCurve::BrainpoolP512r1,
+            EcdhPublicParamsCurve::Unsupported { curve, .. } => curve.clone(),
+        }
+    }
+
+    pub fn write_len(&self) -> usize {
+        let mut sum = self.curve().oid().len();
+
+        match self {
+            EcdhPublicParamsCurve::Curve25519Legacy { p, .. } => {
+                let mut mpi = Vec::with_capacity(33);
+                mpi.push(0x40);
+                mpi.extend_from_slice(p.as_bytes());
+                let mpi = Mpi::from_slice(&mpi);
+                sum += mpi.write_len();
+            }
+            EcdhPublicParamsCurve::P256 { p, .. } => {
+                let p = Mpi::from_slice(p.to_sec1_bytes().as_ref());
+                sum += p.write_len();
+            }
+            EcdhPublicParamsCurve::P384 { p, .. } => {
+                let p = Mpi::from_slice(p.to_sec1_bytes().as_ref());
+                sum += p.write_len();
+            }
+            EcdhPublicParamsCurve::P521 { p, .. } => {
+                let p = Mpi::from_slice(p.to_sec1_bytes().as_ref());
+                sum += p.write_len();
+            }
+            EcdhPublicParamsCurve::Brainpool256 { p, .. } => {
+                sum += p.write_len();
+            }
+            EcdhPublicParamsCurve::Brainpool384 { p, .. } => {
+                sum += p.write_len();
+            }
+            EcdhPublicParamsCurve::Brainpool512 { p, .. } => {
+                sum += p.write_len();
+            }
+            EcdhPublicParamsCurve::Unsupported { opaque, .. } => {
+                sum += opaque.len();
+            }
+        };
+
+        sum
+    }
+}
+
 impl Serialize for EcdhPublicParams {
     fn to_writer<W: io::Write>(&self, writer: &mut W) -> Result<()> {
-        let oid = self.curve().oid();
+        let oid = self.curve_params.curve().oid();
         writer.write_u8(oid.len().try_into()?)?;
         writer.write_all(&oid)?;
 
@@ -171,48 +227,7 @@ impl Serialize for EcdhPublicParams {
     fn write_len(&self) -> usize {
         let mut sum = 1; // oid len
 
-        match &self.curve_params {
-            EcdhPublicParamsCurve::Curve25519Legacy { p, .. } => {
-                sum += self.curve().oid().len();
-                let mut mpi = Vec::with_capacity(33);
-                mpi.push(0x40);
-                mpi.extend_from_slice(p.as_bytes());
-                let mpi = Mpi::from_slice(&mpi);
-                sum += mpi.write_len();
-            }
-            EcdhPublicParamsCurve::P256 { p, .. } => {
-                let p = Mpi::from_slice(p.to_sec1_bytes().as_ref());
-                sum += self.curve().oid().len();
-                sum += p.write_len();
-            }
-            EcdhPublicParamsCurve::P384 { p, .. } => {
-                let p = Mpi::from_slice(p.to_sec1_bytes().as_ref());
-                sum += self.curve().oid().len();
-                sum += p.write_len();
-            }
-            EcdhPublicParamsCurve::P521 { p, .. } => {
-                let p = Mpi::from_slice(p.to_sec1_bytes().as_ref());
-                sum += self.curve().oid().len();
-                sum += p.write_len();
-            }
-            EcdhPublicParamsCurve::Brainpool256 { p, .. } => {
-                sum += self.curve().oid().len();
-                sum += p.write_len();
-            }
-            EcdhPublicParamsCurve::Brainpool384 { p, .. } => {
-                sum += self.curve().oid().len();
-                sum += p.write_len();
-            }
-            EcdhPublicParamsCurve::Brainpool512 { p, .. } => {
-                sum += self.curve().oid().len();
-                sum += p.write_len();
-            }
-            EcdhPublicParamsCurve::Unsupported { curve, opaque, .. } => {
-                let oid = curve.oid();
-                sum += oid.len();
-                sum += opaque.len();
-            }
-        };
+        sum += self.curve_params.write_len();
 
         // https://www.ietf.org/archive/id/draft-wussler-openpgp-forwarding-00.html#name-generating-the-forwardee-ke
         #[cfg(feature = "draft-wussler-openpgp-forwarding")]
@@ -234,20 +249,6 @@ impl EcdhPublicParams {
     /// Key packets that use such curves are handled as opaque blobs.
     pub fn is_supported(&self) -> bool {
         !matches!(self.curve_params, EcdhPublicParamsCurve::Unsupported { .. })
-    }
-
-    /// Get the `ECCCurve` that this key is based on
-    pub fn curve(&self) -> ECCCurve {
-        match &self.curve_params {
-            EcdhPublicParamsCurve::Curve25519Legacy { .. } => ECCCurve::Curve25519Legacy,
-            EcdhPublicParamsCurve::P256 { .. } => ECCCurve::P256,
-            EcdhPublicParamsCurve::P384 { .. } => ECCCurve::P384,
-            EcdhPublicParamsCurve::P521 { .. } => ECCCurve::P521,
-            EcdhPublicParamsCurve::Brainpool256 { .. } => ECCCurve::BrainpoolP256r1,
-            EcdhPublicParamsCurve::Brainpool384 { .. } => ECCCurve::BrainpoolP384r1,
-            EcdhPublicParamsCurve::Brainpool512 { .. } => ECCCurve::BrainpoolP512r1,
-            EcdhPublicParamsCurve::Unsupported { curve, .. } => curve.clone(),
-        }
     }
 
     /// Ref: <https://www.rfc-editor.org/rfc/rfc9580.html#name-algorithm-specific-part-for-ecd>

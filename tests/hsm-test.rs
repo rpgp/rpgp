@@ -176,7 +176,7 @@ impl FakeHsm {
 
                 let ciphertext = public_point.as_ref();
 
-                let _ciphertext = if params.curve() == ECCCurve::Curve25519Legacy {
+                let _ciphertext = if params.curve_params.curve() == ECCCurve::Curve25519Legacy {
                     assert_eq!(
                         ciphertext[0], 0x40,
                         "Unexpected shape of Curve25519Legacy encrypted data"
@@ -199,7 +199,7 @@ impl FakeHsm {
                     &shared_secret,
                     encrypted_session_key,
                     encrypted_session_key.len(),
-                    params.curve(),
+                    params.curve_params.curve(),
                     params.hash,
                     params.alg_sym,
                     self.public_key.fingerprint().as_bytes(),

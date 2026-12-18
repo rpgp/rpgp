@@ -483,7 +483,7 @@ impl PlainSecretParams {
                     public_point: &public_point.to_owned(),
                     encrypted_session_key,
                     fingerprint,
-                    curve: params.curve(),
+                    curve: params.curve_params.curve(),
                     hash,
                     alg_sym,
                 })?
