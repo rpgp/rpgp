@@ -440,20 +440,18 @@ impl PlainSecretParams {
                     bail!("inconsistent key state");
                 };
 
-                let (hash, alg_sym) = match &params.curve_params {
-                    EcdhPublicParamsCurve::Curve25519Legacy { .. } => (params.hash, params.alg_sym),
-                    EcdhPublicParamsCurve::P256 { .. } => (params.hash, params.alg_sym),
-                    EcdhPublicParamsCurve::P384 { .. } => (params.hash, params.alg_sym),
-                    EcdhPublicParamsCurve::P521 { .. } => (params.hash, params.alg_sym),
+                if matches!(
+                    &params.curve_params,
                     EcdhPublicParamsCurve::Brainpool256 { .. }
-                    | EcdhPublicParamsCurve::Brainpool384 { .. }
-                    | EcdhPublicParamsCurve::Brainpool512 { .. } => {
-                        unsupported_err!("brainpool is not supported");
-                    }
-                    EcdhPublicParamsCurve::Unsupported { curve, .. } => {
-                        unsupported_err!("curve {} is not supported", curve);
-                    }
-                };
+                        | EcdhPublicParamsCurve::Brainpool384 { .. }
+                        | EcdhPublicParamsCurve::Brainpool512 { .. }
+                ) {
+                    unsupported_err!("brainpool is not supported");
+                }
+
+                if let EcdhPublicParamsCurve::Unsupported { curve, .. } = &params.curve_params {
+                    unsupported_err!("curve {} is not supported", curve);
+                }
 
                 let recipient_fp = recipient.fingerprint();
 
@@ -484,8 +482,8 @@ impl PlainSecretParams {
                     encrypted_session_key,
                     fingerprint,
                     curve: params.curve_params.curve(),
-                    hash,
-                    alg_sym,
+                    hash: params.hash,
+                    alg_sym: params.alg_sym,
                 })?
             }
 
