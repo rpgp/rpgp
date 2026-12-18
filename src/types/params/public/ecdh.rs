@@ -245,7 +245,11 @@ impl EcdhPublicParams {
         _len: Option<usize>,
         version: KeyVersion,
     ) -> Result<Self> {
-        let strict = version == KeyVersion::V6;
+        let read_mpi: fn(&mut B) -> Result<Mpi> = if version < KeyVersion::V6 {
+            |i| Mpi::try_from_reader_lenient(i)
+        } else {
+            |i| Mpi::try_from_reader(i)
+        };
 
         // a one-octet size of the following field
         // octets representing a curve OID
@@ -263,7 +267,7 @@ impl EcdhPublicParams {
             | ECCCurve::BrainpoolP512r1
             | ECCCurve::Unknown(_) => {
                 // MPI of an EC point representing a public key
-                let p = Mpi::try_from_reader(&mut i, strict)?;
+                let p = read_mpi(&mut i)?;
 
                 // a one-octet size of the following fields
                 let len_param = i.read_u8()?;

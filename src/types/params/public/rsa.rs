@@ -18,10 +18,14 @@ pub struct RsaPublicParams {
 
 impl RsaPublicParams {
     pub fn try_from_reader<B: BufRead>(mut i: B, version: KeyVersion) -> Result<Self> {
-        let strict = version == KeyVersion::V6;
+        let read_mpi: fn(&mut B) -> Result<Mpi> = if version < KeyVersion::V6 {
+            |i| Mpi::try_from_reader_lenient(i)
+        } else {
+            |i| Mpi::try_from_reader(i)
+        };
 
-        let n = Mpi::try_from_reader(&mut i, strict)?;
-        let e = Mpi::try_from_reader(&mut i, strict)?;
+        let n = read_mpi(&mut i)?;
+        let e = read_mpi(&mut i)?;
 
         let params = RsaPublicParams::try_from_mpi(n, e)?;
         Ok(params)

@@ -27,14 +27,18 @@ impl ElgamalPublicParams {
         encrypt_only: bool,
         version: KeyVersion,
     ) -> Result<Self> {
-        let strict = version == KeyVersion::V6;
+        let read_mpi: fn(&mut B) -> Result<Mpi> = if version < KeyVersion::V6 {
+            |i| Mpi::try_from_reader_lenient(i)
+        } else {
+            |i| Mpi::try_from_reader(i)
+        };
 
         // MPI of Elgamal prime p
-        let p = Mpi::try_from_reader(&mut i, strict)?;
+        let p = read_mpi(&mut i)?;
         // MPI of Elgamal group generator g
-        let g = Mpi::try_from_reader(&mut i, strict)?;
+        let g = read_mpi(&mut i)?;
         // MPI of Elgamal public key value y (= g**x mod p where x is secret)
-        let y = Mpi::try_from_reader(&mut i, strict)?;
+        let y = read_mpi(&mut i)?;
 
         let params = ElgamalPublicParams {
             p,

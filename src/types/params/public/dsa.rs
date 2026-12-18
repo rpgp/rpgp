@@ -31,12 +31,16 @@ impl DsaPublicParams {
     const MIN_N_BITS: u32 = 160;
 
     pub fn try_from_reader<B: BufRead>(mut i: B, version: KeyVersion) -> Result<Self> {
-        let strict = version == KeyVersion::V6;
+        let read_mpi: fn(&mut B) -> Result<Mpi> = if version < KeyVersion::V6 {
+            |i| Mpi::try_from_reader_lenient(i)
+        } else {
+            |i| Mpi::try_from_reader(i)
+        };
 
-        let p = Mpi::try_from_reader(&mut i, strict)?;
-        let q = Mpi::try_from_reader(&mut i, strict)?;
-        let g = Mpi::try_from_reader(&mut i, strict)?;
-        let y = Mpi::try_from_reader(&mut i, strict)?;
+        let p = read_mpi(&mut i)?;
+        let q = read_mpi(&mut i)?;
+        let g = read_mpi(&mut i)?;
+        let y = read_mpi(&mut i)?;
 
         // Cap the lengths of these Mpis to avoid inputs that could cause (slightly)
         // expensive calculations.

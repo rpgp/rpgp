@@ -377,16 +377,20 @@ fn actual_signature<B: BufRead>(
     mut i: B,
     version: SignatureVersion,
 ) -> Result<SignatureBytes> {
-    let strict = version == SignatureVersion::V6;
+    let read_mpi: fn(&mut B) -> Result<Mpi> = if version < SignatureVersion::V6 {
+        |i| Mpi::try_from_reader_lenient(i)
+    } else {
+        |i| Mpi::try_from_reader(i)
+    };
 
     match typ {
         PublicKeyAlgorithm::RSA | &PublicKeyAlgorithm::RSASign => {
-            let v = Mpi::try_from_reader(&mut i, strict)?;
+            let v = read_mpi(&mut i)?;
             Ok(SignatureBytes::Mpis(vec![v]))
         }
         PublicKeyAlgorithm::DSA | PublicKeyAlgorithm::ECDSA | &PublicKeyAlgorithm::EdDSALegacy => {
-            let a = Mpi::try_from_reader(&mut i, strict)?;
-            let b = Mpi::try_from_reader(&mut i, strict)?;
+            let a = read_mpi(&mut i)?;
+            let b = read_mpi(&mut i)?;
 
             Ok(SignatureBytes::Mpis(vec![a, b]))
         }
@@ -397,8 +401,8 @@ fn actual_signature<B: BufRead>(
         }
 
         &PublicKeyAlgorithm::Elgamal => {
-            let a = Mpi::try_from_reader(&mut i, strict)?;
-            let b = Mpi::try_from_reader(&mut i, strict)?;
+            let a = read_mpi(&mut i)?;
+            let b = read_mpi(&mut i)?;
             Ok(SignatureBytes::Mpis(vec![a, b]))
         }
         &PublicKeyAlgorithm::Private100
@@ -412,7 +416,7 @@ fn actual_signature<B: BufRead>(
         | &PublicKeyAlgorithm::Private108
         | &PublicKeyAlgorithm::Private109
         | &PublicKeyAlgorithm::Private110 => {
-            let v = Mpi::try_from_reader(&mut i, strict)?;
+            let v = read_mpi(&mut i)?;
             Ok(SignatureBytes::Mpis(vec![v]))
         }
         PublicKeyAlgorithm::ElgamalEncrypt => {

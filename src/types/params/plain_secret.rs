@@ -100,7 +100,11 @@ impl PlainSecretParams {
         public_params: &PublicParams,
         version: KeyVersion,
     ) -> Result<Self> {
-        let strict = version == KeyVersion::V6;
+        let read_mpi: fn(&mut B) -> Result<Mpi> = if version < KeyVersion::V6 {
+            |i| Mpi::try_from_reader_lenient(i)
+        } else {
+            |i| Mpi::try_from_reader(i)
+        };
 
         let params = match (alg, public_params) {
             (
@@ -109,40 +113,40 @@ impl PlainSecretParams {
                 | PublicKeyAlgorithm::RSASign,
                 PublicParams::RSA(pub_params),
             ) => {
-                let d = Mpi::try_from_reader(&mut i, strict)?;
-                let p = Mpi::try_from_reader(&mut i, strict)?;
-                let q = Mpi::try_from_reader(&mut i, strict)?;
-                let u = Mpi::try_from_reader(&mut i, strict)?;
+                let d = read_mpi(&mut i)?;
+                let p = read_mpi(&mut i)?;
+                let q = read_mpi(&mut i)?;
+                let u = read_mpi(&mut i)?;
 
                 let key = crate::crypto::rsa::SecretKey::try_from_mpi(pub_params, d, p, q, u)?;
                 Self::RSA(key)
             }
             (PublicKeyAlgorithm::DSA, PublicParams::DSA(pub_params)) => {
-                let secret = Mpi::try_from_reader(i, strict)?;
+                let secret = read_mpi(&mut i)?;
 
                 let key = crate::crypto::dsa::SecretKey::try_from_mpi(pub_params, secret)?;
                 Self::DSA(key)
             }
             (PublicKeyAlgorithm::Elgamal, PublicParams::Elgamal(pub_params)) => {
-                let x = Mpi::try_from_reader(i, strict)?;
+                let x = read_mpi(&mut i)?;
                 ensure!(!pub_params.is_encrypt_only(), "inconsistent key state");
                 let key = crate::crypto::elgamal::SecretKey::try_from_mpi(pub_params.clone(), x);
                 Self::Elgamal(key)
             }
             (PublicKeyAlgorithm::ElgamalEncrypt, PublicParams::Elgamal(pub_params)) => {
-                let x = Mpi::try_from_reader(i, strict)?;
+                let x = read_mpi(&mut i)?;
                 ensure!(pub_params.is_encrypt_only(), "inconsistent key state");
                 let key = crate::crypto::elgamal::SecretKey::try_from_mpi(pub_params.clone(), x);
                 Self::Elgamal(key)
             }
             (PublicKeyAlgorithm::ECDH, PublicParams::ECDH(pub_params)) => {
-                let secret = Mpi::try_from_reader(i, strict)?;
+                let secret = read_mpi(&mut i)?;
 
                 let key = crate::crypto::ecdh::SecretKey::try_from_mpi(pub_params, secret)?;
                 Self::ECDH(key)
             }
             (PublicKeyAlgorithm::ECDSA, PublicParams::ECDSA(pub_params)) => {
-                let secret = Mpi::try_from_reader(i, strict)?;
+                let secret = read_mpi(&mut i)?;
 
                 let key = crate::crypto::ecdsa::SecretKey::try_from_mpi(pub_params, secret)?;
                 Self::ECDSA(key)
@@ -151,7 +155,7 @@ impl PlainSecretParams {
                 PublicKeyAlgorithm::EdDSALegacy,
                 PublicParams::EdDSALegacy(EddsaLegacyPublicParams::Ed25519 { .. }),
             ) => {
-                let secret = Mpi::try_from_reader(i, strict)?;
+                let secret = read_mpi(&mut i)?;
 
                 const SIZE: usize = ECCCurve::Ed25519Legacy.secret_key_length();
                 let secret = pad_key::<SIZE>(secret.as_ref())?;
@@ -165,7 +169,7 @@ impl PlainSecretParams {
                 PublicKeyAlgorithm::EdDSALegacy,
                 PublicParams::EdDSALegacy(EddsaLegacyPublicParams::Unsupported { curve, .. }),
             ) => {
-                let secret = Mpi::try_from_reader(i, strict)?;
+                let secret = read_mpi(&mut i)?;
 
                 let opaque = Bytes::from(secret.to_bytes()?).into();
                 Self::EdDSALegacy(crate::crypto::eddsa_legacy::SecretKey::Unsupported {

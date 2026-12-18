@@ -83,18 +83,22 @@ impl PkeskBytes {
         version: u8,
         mut i: B,
     ) -> Result<Self> {
-        let strict = version >= 6;
+        let read_mpi: fn(&mut B) -> Result<Mpi> = if version < 6 {
+            |i| Mpi::try_from_reader_lenient(i)
+        } else {
+            |i| Mpi::try_from_reader(i)
+        };
 
         match alg {
             PublicKeyAlgorithm::RSA
             | PublicKeyAlgorithm::RSASign
             | PublicKeyAlgorithm::RSAEncrypt => {
-                let mpi = Mpi::try_from_reader(&mut i, strict)?;
+                let mpi = read_mpi(&mut i)?;
                 Ok(PkeskBytes::Rsa { mpi })
             }
             PublicKeyAlgorithm::Elgamal | PublicKeyAlgorithm::ElgamalEncrypt => {
-                let first = Mpi::try_from_reader(&mut i, strict)?;
-                let second = Mpi::try_from_reader(&mut i, strict)?;
+                let first = read_mpi(&mut i)?;
+                let second = read_mpi(&mut i)?;
                 Ok(PkeskBytes::Elgamal { first, second })
             }
             PublicKeyAlgorithm::ECDSA
@@ -104,7 +108,7 @@ impl PkeskBytes {
                 Ok(PkeskBytes::Other { key })
             }
             PublicKeyAlgorithm::ECDH => {
-                let public_point = Mpi::try_from_reader(&mut i, strict)?;
+                let public_point = read_mpi(&mut i)?;
                 let session_key_len = i.read_u8()?;
                 let session_key = i.take_bytes(session_key_len.into())?.freeze();
 
