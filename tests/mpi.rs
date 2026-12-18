@@ -1,7 +1,9 @@
 use std::{fs::File, io::BufReader};
 
 use pgp::{
+    armor::Dearmor,
     composed::{Deserializable, Message, SignedPublicKey},
+    errors::Error,
     packet::{Packet, PacketParser},
 };
 use testresult::TestResult;
@@ -13,7 +15,9 @@ pub fn malformed_mpi_signatures() -> TestResult {
         "v4-alice.short.sig",
         "v4-alice.verylong.sig",
     ] {
-        let mut pp = PacketParser::new(BufReader::new(File::open(format!("tests/mpi/{}", ok))?));
+        let mut pp = PacketParser::new(BufReader::new(Dearmor::new(BufReader::new(File::open(
+            format!("tests/mpi/{}", ok),
+        )?))));
 
         let Some(Ok(sig)) = pp.next() else {
             unimplemented!()
@@ -32,14 +36,19 @@ pub fn malformed_mpi_signatures() -> TestResult {
         "v6-p384.verylong.sig",
         "v6-rsa.verylong.sig",
     ] {
-        let mut pp = PacketParser::new(BufReader::new(File::open(format!("tests/mpi/{}", bad))?));
+        let mut pp = PacketParser::new(BufReader::new(Dearmor::new(BufReader::new(File::open(
+            format!("tests/mpi/{}", bad),
+        )?))));
 
         let Some(res) = pp.next() else {
             unimplemented!()
         };
 
         // malformed mpi must be rejected in v6 packets
-        assert!(res.is_err());
+        let Err(Error::InvalidPacketContent { source }) = res else {
+            panic!("expected InvalidPacketContent, got {res:?}");
+        };
+        assert!(matches!(*source, Error::MalformedMPI));
     }
 
     Ok(())
@@ -52,7 +61,7 @@ pub fn malformed_mpi_certs() -> TestResult {
         "v4-alice.short.cert",
         "v4-alice.verylong.cert",
     ] {
-        let res = SignedPublicKey::from_reader_single(File::open(format!("tests/mpi/{}", ok))?);
+        let res = SignedPublicKey::from_armor_single(File::open(format!("tests/mpi/{}", ok))?);
 
         assert!(res.is_ok());
     }
@@ -65,7 +74,7 @@ pub fn malformed_mpi_certs() -> TestResult {
         "v6-rsa.short.cert",
         "v6-rsa.verylong.cert",
     ] {
-        let res = SignedPublicKey::from_reader_single(File::open(format!("tests/mpi/{}", bad))?);
+        let res = SignedPublicKey::from_armor_single(File::open(format!("tests/mpi/{}", bad))?);
 
         assert!(res.is_err());
     }
@@ -88,7 +97,8 @@ pub fn malformed_mpi_msg() -> TestResult {
         "v3-rsa.short.msg",
         "v3-rsa.verylong.msg",
     ] {
-        let parsed = Message::from_bytes(BufReader::new(File::open(format!("tests/mpi/{}", ok))?))?;
+        let (parsed, _) =
+            Message::from_armor(BufReader::new(File::open(format!("tests/mpi/{}", ok))?))?;
 
         if let Message::Encrypted { esk, .. } = parsed {
             assert_eq!(esk.len(), 1);
@@ -105,8 +115,8 @@ pub fn malformed_mpi_msg() -> TestResult {
         "v6-rsa.short.msg",
         "v6-rsa.verylong.msg",
     ] {
-        let parsed =
-            Message::from_bytes(BufReader::new(File::open(format!("tests/mpi/{}", bad))?))?;
+        let (parsed, _) =
+            Message::from_armor(BufReader::new(File::open(format!("tests/mpi/{}", bad))?))?;
 
         if let Message::Encrypted { esk, .. } = parsed {
             assert_eq!(esk.len(), 0);
