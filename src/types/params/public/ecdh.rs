@@ -1,5 +1,7 @@
 use std::io::{self, BufRead};
 
+use bp256::BrainpoolP256r1;
+use bp384::BrainpoolP384r1;
 use byteorder::WriteBytesExt;
 use bytes::Bytes;
 
@@ -85,10 +87,14 @@ pub enum EcdhPublicParamsCurve {
         #[cfg_attr(test, proptest(strategy = "tests::ecdh_p521_gen()"))]
         p: elliptic_curve::PublicKey<p521::NistP521>,
     },
-    #[cfg_attr(test, proptest(skip))]
-    Brainpool256 { p: Mpi },
-    #[cfg_attr(test, proptest(skip))]
-    Brainpool384 { p: Mpi },
+    Brainpool256 {
+        #[cfg_attr(test, proptest(strategy = "tests::bp256_pub_gen()"))]
+        p: elliptic_curve::PublicKey<BrainpoolP256r1>,
+    },
+    Brainpool384 {
+        #[cfg_attr(test, proptest(strategy = "tests::bp384_pub_gen()"))]
+        p: elliptic_curve::PublicKey<BrainpoolP384r1>,
+    },
     #[cfg_attr(test, proptest(skip))]
     Brainpool512 { p: Mpi },
 
@@ -140,9 +146,11 @@ impl EcdhPublicParamsCurve {
                 sum += p.write_len();
             }
             EcdhPublicParamsCurve::Brainpool256 { p, .. } => {
+                let p = Mpi::from_slice(p.to_sec1_bytes().as_ref());
                 sum += p.write_len();
             }
             EcdhPublicParamsCurve::Brainpool384 { p, .. } => {
+                let p = Mpi::from_slice(p.to_sec1_bytes().as_ref());
                 sum += p.write_len();
             }
             EcdhPublicParamsCurve::Brainpool512 { p, .. } => {
@@ -184,9 +192,11 @@ impl Serialize for EcdhPublicParams {
                 p.to_writer(writer)?;
             }
             EcdhPublicParamsCurve::Brainpool256 { p } => {
+                let p = Mpi::from_slice(p.to_sec1_bytes().as_ref());
                 p.to_writer(writer)?;
             }
             EcdhPublicParamsCurve::Brainpool384 { p } => {
+                let p = Mpi::from_slice(p.to_sec1_bytes().as_ref());
                 p.to_writer(writer)?;
             }
             EcdhPublicParamsCurve::Brainpool512 { p } => {
@@ -338,8 +348,14 @@ impl EcdhPublicParams {
                 let p = p521::PublicKey::from_sec1_bytes(p.as_ref())?;
                 EcdhPublicParamsCurve::P521 { p }
             }
-            ECCCurve::BrainpoolP256r1 => EcdhPublicParamsCurve::Brainpool256 { p },
-            ECCCurve::BrainpoolP384r1 => EcdhPublicParamsCurve::Brainpool384 { p },
+            ECCCurve::BrainpoolP256r1 => {
+                let p = elliptic_curve::PublicKey::from_sec1_bytes(p.as_ref())?;
+                EcdhPublicParamsCurve::Brainpool256 { p }
+            }
+            ECCCurve::BrainpoolP384r1 => {
+                let p = elliptic_curve::PublicKey::from_sec1_bytes(p.as_ref())?;
+                EcdhPublicParamsCurve::Brainpool384 { p }
+            }
             ECCCurve::BrainpoolP512r1 => EcdhPublicParamsCurve::Brainpool512 { p },
             curve => {
                 let opaque = Bytes::from(p.to_bytes()?);
@@ -396,6 +412,19 @@ pub(super) mod tests {
         }
     }
 
+    proptest::prop_compose! {
+        pub fn bp256_pub_gen()(seed: u64) -> elliptic_curve::PublicKey<BrainpoolP256r1>{
+            let mut rng = rand::rngs::ChaCha8Rng::seed_from_u64(seed);
+            bp256::r1::SecretKey::generate_from_rng(&mut rng).public_key()
+        }
+    }
+
+    proptest::prop_compose! {
+        pub fn bp384_pub_gen()(seed: u64) -> elliptic_curve::PublicKey<BrainpoolP384r1>{
+            let mut rng = rand::rngs::ChaCha8Rng::seed_from_u64(seed);
+            bp384::r1::SecretKey::generate_from_rng(&mut rng).public_key()
+        }
+    }
     proptest! {
         #[test]
         fn params_write_len(params: EcdhPublicParams) {

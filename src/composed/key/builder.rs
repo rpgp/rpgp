@@ -1133,8 +1133,12 @@ mod tests {
 
         for v in [KeyVersion::V4, KeyVersion::V6] {
             for _ in 0..=175 {
-                // TODO: switch ECDH to ECCCurve::BrainpoolP256r1 once it's implemented
-                gen_ecdsa_ecdh(&mut rng, ECCCurve::BrainpoolP256r1, ECCCurve::P256, v);
+                gen_ecdsa_ecdh(
+                    &mut rng,
+                    ECCCurve::BrainpoolP256r1,
+                    ECCCurve::BrainpoolP256r1,
+                    v,
+                );
             }
         }
     }
@@ -1146,8 +1150,12 @@ mod tests {
 
         for v in [KeyVersion::V4, KeyVersion::V6] {
             for _ in 0..100 {
-                // TODO: switch ECDH to ECCCurve::BrainpoolP384r1 once it's implemented
-                gen_ecdsa_ecdh(&mut rng, ECCCurve::BrainpoolP384r1, ECCCurve::P384, v);
+                gen_ecdsa_ecdh(
+                    &mut rng,
+                    ECCCurve::BrainpoolP384r1,
+                    ECCCurve::BrainpoolP384r1,
+                    v,
+                );
             }
         }
     }

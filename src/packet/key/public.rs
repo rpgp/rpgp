@@ -520,25 +520,15 @@ pub(crate) fn encrypt<R: CryptoRng + ?Sized, K: KeyDetails>(
                     // An implementation MUST NOT encrypt any message to a version 6 ECDH key over a
                     // listed curve that announces a different KDF or KEK parameter.
                     //
-                    // (See https://www.rfoc-editor.org/rfc/rfc9580.html#section-11.5.1-2)
+                    // (See https://www.rfc-editor.org/rfc/rfc9580.html#section-11.5.1-2)
                     let curve = params.curve_params.curve();
-                    match &params.curve_params {
-                        EcdhPublicParamsCurve::Curve25519Legacy { .. }
-                        | EcdhPublicParamsCurve::P256 { .. }
-                        | EcdhPublicParamsCurve::P521 { .. }
-                        | EcdhPublicParamsCurve::P384 { .. } => {
-                            if curve.hash_algo()? != params.hash
-                                || curve.sym_algo()? != params.alg_sym
-                            {
-                                bail!(
-                                    "Unsupported KDF/KEK parameters for {:?} and KeyVersion::V6: {:?}, {:?}",
-                                    curve,
-                                    params.hash,
-                                    params.alg_sym
-                                );
-                            }
-                        }
-                        _ => unsupported_err!("{:?} for ECDH", params),
+                    if curve.hash_algo()? != params.hash || curve.sym_algo()? != params.alg_sym {
+                        bail!(
+                            "Unsupported KDF/KEK parameters for {:?} and KeyVersion::V6: {:?}, {:?}",
+                            curve,
+                            params.hash,
+                            params.alg_sym
+                        );
                     }
                 }
 

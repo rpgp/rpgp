@@ -111,6 +111,20 @@ pub enum SecretKey {
         secret: p521::SecretKey,
     },
 
+    /// ECDH with Brainpool P256
+    BrainpoolP256 {
+        #[debug("..")]
+        #[cfg_attr(test, proptest(strategy = "tests::key_bp256_gen()"))]
+        secret: bp256::r1::SecretKey,
+    },
+
+    /// ECDH with Brainpool P384
+    BrainpoolP384 {
+        #[debug("..")]
+        #[cfg_attr(test, proptest(strategy = "tests::key_bp384_gen()"))]
+        secret: bp384::r1::SecretKey,
+    },
+
     #[cfg_attr(test, proptest(skip))]
     Unsupported {
         #[zeroize(skip)]
@@ -141,6 +155,12 @@ impl TryFrom<&SecretKey> for EcdhPublicParams {
                 p: secret.public_key(),
             },
             SecretKey::P521 { secret } => EcdhPublicParamsCurve::P521 {
+                p: secret.public_key(),
+            },
+            SecretKey::BrainpoolP256 { secret } => EcdhPublicParamsCurve::Brainpool256 {
+                p: secret.public_key(),
+            },
+            SecretKey::BrainpoolP384 { secret } => EcdhPublicParamsCurve::Brainpool384 {
                 p: secret.public_key(),
             },
             SecretKey::Unsupported { curve, .. } => {
@@ -180,6 +200,14 @@ impl SecretKey {
                 let secret = p521::SecretKey::generate_from_rng(rng);
                 Ok(SecretKey::P521 { secret })
             }
+            ECCCurve::BrainpoolP256r1 => {
+                let secret = bp256::r1::SecretKey::generate_from_rng(rng);
+                Ok(SecretKey::BrainpoolP256 { secret })
+            }
+            ECCCurve::BrainpoolP384r1 => {
+                let secret = bp384::r1::SecretKey::generate_from_rng(rng);
+                Ok(SecretKey::BrainpoolP384 { secret })
+            }
             _ => unsupported_err!("curve {:?} for ECDH", curve),
         }
     }
@@ -212,9 +240,25 @@ impl SecretKey {
 
                 Ok(SecretKey::P521 { secret })
             }
-            EcdhPublicParamsCurve::Brainpool256 { .. }
-            | EcdhPublicParamsCurve::Brainpool384 { .. }
-            | EcdhPublicParamsCurve::Brainpool512 { .. }
+            EcdhPublicParamsCurve::Brainpool256 { .. } => {
+                const SIZE: usize = ECCCurve::BrainpoolP256r1.secret_key_length();
+                let raw = pad_key::<SIZE>(d.as_ref())?;
+                let secret = elliptic_curve::SecretKey::<bp256::r1::BrainpoolP256r1>::from_bytes(
+                    &raw.into(),
+                )?;
+
+                Ok(SecretKey::BrainpoolP256 { secret })
+            }
+            EcdhPublicParamsCurve::Brainpool384 { .. } => {
+                const SIZE: usize = ECCCurve::BrainpoolP384r1.secret_key_length();
+                let raw = pad_key::<SIZE>(d.as_ref())?;
+                let secret = elliptic_curve::SecretKey::<bp384::r1::BrainpoolP384r1>::from_bytes(
+                    &raw.into(),
+                )?;
+
+                Ok(SecretKey::BrainpoolP384 { secret })
+            }
+            EcdhPublicParamsCurve::Brainpool512 { .. }
             | EcdhPublicParamsCurve::Unsupported { .. } => {
                 let curve = pub_params.curve_params.curve();
                 let mpi_data = BytesMut::from(d.as_ref());
@@ -235,6 +279,8 @@ impl SecretKey {
             Self::P256 { secret, .. } => Mpi::from_slice(&secret.to_bytes()),
             Self::P384 { secret, .. } => Mpi::from_slice(&secret.to_bytes()),
             Self::P521 { secret, .. } => Mpi::from_slice(&secret.to_bytes()),
+            Self::BrainpoolP256 { secret, .. } => Mpi::from_slice(&secret.to_bytes()),
+            Self::BrainpoolP384 { secret, .. } => Mpi::from_slice(&secret.to_bytes()),
             Self::Unsupported { mpi_data, .. } => Mpi::from_raw(mpi_data.clone().into()),
         }
     }
@@ -245,6 +291,8 @@ impl SecretKey {
             Self::P256 { .. } => ECCCurve::P256,
             Self::P384 { .. } => ECCCurve::P384,
             Self::P521 { .. } => ECCCurve::P521,
+            Self::BrainpoolP256 { .. } => ECCCurve::BrainpoolP256r1,
+            Self::BrainpoolP384 { .. } => ECCCurve::BrainpoolP384r1,
             Self::Unsupported { curve, .. } => curve.clone(),
         }
     }
@@ -256,6 +304,8 @@ impl SecretKey {
             Self::P256 { secret, .. } => secret.to_bytes().to_vec(),
             Self::P384 { secret, .. } => secret.to_bytes().to_vec(),
             Self::P521 { secret, .. } => secret.to_bytes().to_vec(),
+            Self::BrainpoolP256 { secret, .. } => secret.to_bytes().to_vec(),
+            Self::BrainpoolP384 { secret, .. } => secret.to_bytes().to_vec(),
             Self::Unsupported { mpi_data, .. } => mpi_data.to_vec(),
         }
     }
@@ -332,6 +382,12 @@ impl Decryptor for SecretKey {
             SecretKey::P521 { secret, .. } => {
                 derive_shared_secret_decryption::<p521::NistP521>(data.public_point, secret, 133)?
             }
+            SecretKey::BrainpoolP256 { secret, .. } => derive_shared_secret_decryption::<
+                bp256::r1::BrainpoolP256r1,
+            >(data.public_point, secret, 65)?,
+            SecretKey::BrainpoolP384 { secret, .. } => derive_shared_secret_decryption::<
+                bp384::r1::BrainpoolP384r1,
+            >(data.public_point, secret, 97)?,
             SecretKey::Unsupported { curve, .. } => {
                 bail!("unsupported ECDH curve {:?}", curve);
             }
@@ -647,6 +703,16 @@ pub fn encrypt<R: CryptoRng + ?Sized>(
             let (public, secret) = derive_shared_secret_encryption::<p521::NistP521, R>(rng, p)?;
             (public, secret, params.hash, params.alg_sym)
         }
+        EcdhPublicParamsCurve::Brainpool256 { p } => {
+            let (public, secret) =
+                derive_shared_secret_encryption::<bp256::BrainpoolP256r1, R>(rng, p)?;
+            (public, secret, params.hash, params.alg_sym)
+        }
+        EcdhPublicParamsCurve::Brainpool384 { p } => {
+            let (public, secret) =
+                derive_shared_secret_encryption::<bp384::BrainpoolP384r1, R>(rng, p)?;
+            (public, secret, params.hash, params.alg_sym)
+        }
         _ => unsupported_err!("{:?} for ECDH", params),
     };
 
@@ -938,6 +1004,20 @@ mod tests {
         pub fn key_p521_gen()(seed: u64) -> p521::SecretKey {
             let mut rng = rand::rngs::ChaCha8Rng::seed_from_u64(seed);
             p521::SecretKey::generate_from_rng(&mut rng)
+        }
+    }
+
+    prop_compose! {
+        pub fn key_bp256_gen()(seed: u64) -> bp256::r1::SecretKey {
+            let mut rng = rand::rngs::ChaCha8Rng::seed_from_u64(seed);
+             bp256::r1::SecretKey::generate_from_rng(&mut rng)
+        }
+    }
+
+    prop_compose! {
+        pub fn key_bp384_gen()(seed: u64) -> bp384::r1::SecretKey {
+            let mut rng = rand::rngs::ChaCha8Rng::seed_from_u64(seed);
+            bp384::r1::SecretKey::generate_from_rng(&mut rng)
         }
     }
 

@@ -11,11 +11,16 @@ use buffer_redux::BufReader;
 use pgp::{
     armor,
     composed::{
-        Deserializable, DetachedSignature, PublicOrSecret, SignedPublicKey, SignedSecretKey,
+        Deserializable, DetachedSignature, Message, MessageBuilder, PublicOrSecret,
+        SignedPublicKey, SignedSecretKey,
     },
     crypto::{
-        ecdh, ecdsa::SecretKey as ECDSASecretKey, hash::HashAlgorithm,
-        public_key::PublicKeyAlgorithm, sym::SymmetricKeyAlgorithm,
+        aead::{AeadAlgorithm, ChunkSize},
+        ecdh,
+        ecdsa::SecretKey as ECDSASecretKey,
+        hash::HashAlgorithm,
+        public_key::PublicKeyAlgorithm,
+        sym::SymmetricKeyAlgorithm,
     },
     errors::Error,
     packet::{
@@ -1602,7 +1607,7 @@ fn test_ecdh_unknown_brainpool_pub() -> TestResult {
 }
 
 #[test]
-fn test_ecdh_unknown_brainpool_locked() -> TestResult {
+fn test_ecdh_brainpool_p256_locked() -> TestResult {
     // --- private key, password-locked
 
     //  pw: "password"
@@ -1637,7 +1642,7 @@ fn test_ecdh_unknown_brainpool_locked() -> TestResult {
             ));
             assert!(matches!(
                 secret,
-                PlainSecretParams::ECDH(ecdh::SecretKey::Unsupported { .. })
+                PlainSecretParams::ECDH(ecdh::SecretKey::BrainpoolP256 { .. })
             ));
             Ok(())
         })
@@ -1655,7 +1660,7 @@ fn test_ecdh_unknown_brainpool_locked() -> TestResult {
 }
 
 #[test]
-fn test_ecdh_unknown_brainpool_not_locked() -> TestResult {
+fn test_ecdh_brainpool_p256_not_locked() -> TestResult {
     // --- private key, non-locked
 
     let (unlocked, _) =
@@ -1686,7 +1691,7 @@ fn test_ecdh_unknown_brainpool_not_locked() -> TestResult {
     let res = unlocked.secret_subkeys[1]
         .decrypt(&Password::empty(), &pkesk_bytes, EskType::V3_4)
         .expect("unlock");
-    assert!(matches!(res, Err(Error::Unsupported { .. })));
+    assert!(matches!(res, Err(Error::Message { .. })));
 
     // Transformation to transferable public key
     let tpk = unlocked.to_public_key();
@@ -1740,7 +1745,7 @@ fn test_unknown_ecdh_curve_oid() -> TestResult {
 }
 
 #[test]
-fn test_bp_ecdsa_sec() -> TestResult {
+fn test_bp_ecdsa_ecdh_sec() -> TestResult {
     let _ = pretty_env_logger::try_init();
 
     for variant in ["bp256", "bp384"] {
@@ -1787,13 +1792,53 @@ fn test_bp_ecdsa_sec() -> TestResult {
         // Assert that `parsed` has two user ids now, and that all self-signatures are valid
         assert_eq!(parsed.details.users.len(), 2);
         assert!(parsed.verify_bindings().is_ok());
+
+        // Encrypt/decrypt with the subkey
+        let mut rng = rand::rngs::ChaCha20Rng::seed_from_u64(0);
+
+        let subkey = secret.secret_subkeys.first().unwrap();
+
+        match variant {
+            "bp256" => assert!(matches!(
+                subkey.key.secret_params(),
+                SecretParams::Plain(PlainSecretParams::ECDH(
+                    ecdh::SecretKey::BrainpoolP256 { .. }
+                ))
+            )),
+            "bp384" => assert!(matches!(
+                subkey.key.secret_params(),
+                SecretParams::Plain(PlainSecretParams::ECDH(
+                    ecdh::SecretKey::BrainpoolP384 { .. }
+                ))
+            )),
+            _ => unreachable!(),
+        }
+
+        const DATA: &[u8] = b"hello world\n";
+
+        // encrypt
+        let mut builder = MessageBuilder::from_bytes(&[][..], DATA).seipd_v2(
+            &mut rng,
+            SymmetricKeyAlgorithm::AES256,
+            AeadAlgorithm::Ocb,
+            ChunkSize::default(),
+        );
+        builder.encrypt_to_key(&mut rng, subkey.public_key())?;
+
+        let armored = builder.to_armored_string(&mut rng, Default::default())?;
+
+        // decrypt
+        let (msg, _headers) = Message::from_armor(BufReader::new(armored.as_bytes()))?;
+
+        let mut msg = msg.decrypt(&Password::empty(), &secret)?;
+        assert_eq!(msg.as_data_string()?.as_bytes(), DATA);
     }
 
     Ok(())
 }
 
 #[test]
-fn test_bp_ecdsa_256_pub() -> TestResult {
+fn test_bp_ecdsa_ecdh_256_pub() -> TestResult {
     let _ = pretty_env_logger::try_init();
 
     // This TPK has an ECDSA/bp primary and an ECDH/bp subkey
@@ -1822,7 +1867,7 @@ fn test_bp_ecdsa_256_pub() -> TestResult {
     Ok(())
 }
 #[test]
-fn test_bp_ecdsa_384_pub() -> TestResult {
+fn test_bp_ecdsa_ecdh_384_pub() -> TestResult {
     let _ = pretty_env_logger::try_init();
 
     // This TPK has an ECDSA/bp primary and an ECDH/bp subkey

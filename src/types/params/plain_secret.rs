@@ -442,11 +442,9 @@ impl PlainSecretParams {
 
                 if matches!(
                     &params.curve_params,
-                    EcdhPublicParamsCurve::Brainpool256 { .. }
-                        | EcdhPublicParamsCurve::Brainpool384 { .. }
-                        | EcdhPublicParamsCurve::Brainpool512 { .. }
+                    EcdhPublicParamsCurve::Brainpool512 { .. }
                 ) {
-                    unsupported_err!("brainpool is not supported");
+                    unsupported_err!("Brainpool512 is not supported");
                 }
 
                 if let EcdhPublicParamsCurve::Unsupported { curve, .. } = &params.curve_params {
