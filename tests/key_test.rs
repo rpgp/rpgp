@@ -24,7 +24,7 @@ use pgp::{
     },
     ser::Serialize,
     types::{
-        CompressionAlgorithm, DecryptionKey, EcdhPublicParams, EskType, Fingerprint, Imprint,
+        CompressionAlgorithm, DecryptionKey, EcdhPublicParamsCurve, EskType, Fingerprint, Imprint,
         KeyDetails, KeyId, KeyVersion, Mpi, PacketHeaderVersion, PacketLength, Password,
         PkeskBytes, PlainSecretParams, PublicParams, S2kParams, SecretParams, SignedUser,
         StringToKey, Tag, Timestamp,
@@ -1627,9 +1627,13 @@ fn test_ecdh_unknown_brainpool_locked() -> TestResult {
     // unlock subkey with unknown (brainpool) curve
     locked.secret_subkeys[1]
         .unlock(&Password::from("password"), |public, secret| {
+            let PublicParams::ECDH(ecdh) = public else {
+                panic!("expected ECDH");
+            };
+
             assert!(matches!(
-                public,
-                PublicParams::ECDH(EcdhPublicParams::Brainpool256 { .. })
+                ecdh.curve_params,
+                EcdhPublicParamsCurve::Brainpool256 { .. }
             ));
             assert!(matches!(
                 secret,

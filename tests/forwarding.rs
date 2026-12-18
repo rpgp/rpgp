@@ -16,10 +16,7 @@ use pgp::{
     crypto::{ecc_curve::ECCCurve, sym::SymmetricKeyAlgorithm},
     packet,
     packet::{KeyFlags, Packet, PacketParser, PubKeyInner},
-    types::{
-        EcdhKdfType, EcdhPublicParams, Fingerprint, KeyDetails, KeyVersion, Password, PublicParams,
-        Timestamp,
-    },
+    types::{EcdhKdfType, Fingerprint, KeyDetails, KeyVersion, Password, PublicParams, Timestamp},
 };
 use rand::{SeedableRng, rngs::ChaCha8Rng};
 
@@ -159,17 +156,16 @@ fn forward_a_3_decrypt_forwarded() {
         // inspect the internal shape of the forwardee secret key:
 
         // 1. it has the replacement fingerprint parameter in its encryption subkey
-        let PublicParams::ECDH(EcdhPublicParams::Curve25519Legacy { ecdh_kdf_type, .. }) =
-            forwardee.secret_subkeys[0].key.public_key().public_params()
+        let PublicParams::ECDH(ecdh) = forwardee.secret_subkeys[0].key.public_key().public_params()
         else {
             panic!("expect ecdh")
         };
 
         let EcdhKdfType::Replaced {
             replacement_fingerprint,
-        } = ecdh_kdf_type
+        } = ecdh.ecdh_kdf_type
         else {
-            panic!("expect ecdh")
+            panic!("expect EcdhKdfType::Replaced")
         };
 
         const REPLACEMENT_FP: &str = "8a5f35753833ff9919ad88161557e55093930510";
@@ -249,19 +245,15 @@ fn forward_end_to_end() {
     keyflags.set_shared(true);
     keyflags.set_draft_decrypt_forwarded(true);
 
-    let PublicParams::ECDH(EcdhPublicParams::Curve25519Legacy {
-        ref mut ecdh_kdf_type,
-        ..
-    }) = public_params
-    else {
-        panic!("expected ECDH/Curve25519");
+    let PublicParams::ECDH(ref mut ecdh) = public_params else {
+        panic!("expected ECDH");
     };
 
     let Fingerprint::V4(robert_fp) = robert.secret_subkeys[0].fingerprint() else {
         panic!("expected v4 fingerprint");
     };
 
-    *ecdh_kdf_type = EcdhKdfType::Replaced {
+    ecdh.ecdh_kdf_type = EcdhKdfType::Replaced {
         replacement_fingerprint: robert_fp,
     };
 
@@ -399,11 +391,7 @@ fn forward_locked() {
     keyflags.set_shared(true);
     keyflags.set_draft_decrypt_forwarded(true);
 
-    let PublicParams::ECDH(EcdhPublicParams::Curve25519Legacy {
-        ref mut ecdh_kdf_type,
-        ..
-    }) = public_params
-    else {
+    let PublicParams::ECDH(ref mut ecdh) = public_params else {
         panic!("expected ECDH/Curve25519");
     };
 
@@ -411,7 +399,7 @@ fn forward_locked() {
         panic!("expected v4 fingerprint");
     };
 
-    *ecdh_kdf_type = EcdhKdfType::Replaced {
+    ecdh.ecdh_kdf_type = EcdhKdfType::Replaced {
         replacement_fingerprint: robert_fp,
     };
 

@@ -11,8 +11,8 @@ use pgp::{
     },
     packet::{self, PubKeyInner, PublicKey, SecretSubkey, SignatureConfig},
     types::{
-        EcdhPublicParams, Fingerprint, KeyDetails, KeyId, KeyVersion, Mpi, PacketHeaderVersion,
-        Password, PkeskBytes, PublicParams, SignatureBytes, SigningKey, Timestamp, VerifyingKey,
+        Fingerprint, KeyDetails, KeyId, KeyVersion, Mpi, PacketHeaderVersion, Password, PkeskBytes,
+        PublicParams, SignatureBytes, SigningKey, Timestamp, VerifyingKey,
     },
 };
 use rand::{SeedableRng, rngs::ChaCha8Rng};
@@ -176,7 +176,7 @@ impl FakeHsm {
 
                 let ciphertext = public_point.as_ref();
 
-                let _ciphertext = if params.curve() == ECCCurve::Curve25519Legacy {
+                let _ciphertext = if params.curve_params.curve() == ECCCurve::Curve25519Legacy {
                     assert_eq!(
                         ciphertext[0], 0x40,
                         "Unexpected shape of Curve25519Legacy encrypted data"
@@ -195,27 +195,13 @@ impl FakeHsm {
 
                 let shared_secret: [u8; 32] = dec.try_into().expect("must be [u8; 32]");
 
-                let (hash, alg_sym) = match params {
-                    EcdhPublicParams::Curve25519Legacy { hash, alg_sym, .. }
-                    | EcdhPublicParams::P256 { hash, alg_sym, .. }
-                    | EcdhPublicParams::P384 { hash, alg_sym, .. }
-                    | EcdhPublicParams::P521 { hash, alg_sym, .. } => (hash, alg_sym),
-                    EcdhPublicParams::Brainpool256 { .. }
-                    | EcdhPublicParams::Brainpool384 { .. }
-                    | EcdhPublicParams::Brainpool512 { .. } => {
-                        panic!("unsupported params: {params:?}");
-                    }
-                    EcdhPublicParams::Unsupported { .. } => {
-                        panic!("unsupported params: {params:?}");
-                    }
-                };
                 let decrypted_key = pgp::crypto::ecdh::derive_session_key(
                     &shared_secret,
                     encrypted_session_key,
                     encrypted_session_key.len(),
-                    params.curve(),
-                    *hash,
-                    *alg_sym,
+                    params.curve_params.curve(),
+                    params.hash,
+                    params.alg_sym,
                     self.public_key.fingerprint().as_bytes(),
                 )?;
 
