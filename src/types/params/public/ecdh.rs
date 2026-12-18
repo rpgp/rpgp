@@ -117,7 +117,7 @@ impl EcdhPublicParamsCurve {
     }
 
     pub fn write_len(&self) -> usize {
-        let mut sum = self.curve().oid().len();
+        let mut sum = 1 + self.curve().oid().len(); // oid len + oid
 
         match self {
             EcdhPublicParamsCurve::Curve25519Legacy { p, .. } => {
@@ -225,9 +225,7 @@ impl Serialize for EcdhPublicParams {
     }
 
     fn write_len(&self) -> usize {
-        let mut sum = 1; // oid len
-
-        sum += self.curve_params.write_len();
+        let mut sum = self.curve_params.write_len();
 
         // https://www.ietf.org/archive/id/draft-wussler-openpgp-forwarding-00.html#name-generating-the-forwardee-ke
         #[cfg(feature = "draft-wussler-openpgp-forwarding")]
