@@ -331,15 +331,13 @@ impl PublicKeyEncryptedSessionKey {
         );
 
         // Check that the forwardee key uses ECDH/curve 25519
-        let Some(ecdh_kdf_type) = (if let PublicParams::ECDH(ecdh) = forwardee.public_params()
+        let ecdh_kdf_type = if let PublicParams::ECDH(ecdh) = forwardee.public_params()
             && matches!(
                 ecdh.curve_params,
                 EcdhPublicParamsCurve::Curve25519Legacy { .. }
             ) {
-            Some(ecdh.ecdh_kdf_type)
+            ecdh.ecdh_kdf_type
         } else {
-            None
-        }) else {
             bail!("Only forwardees using ECDH/Curve25519 are supported right now");
         };
 
