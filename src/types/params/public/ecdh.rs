@@ -163,62 +163,52 @@ impl Serialize for EcdhPublicParams {
         writer.write_u8(oid.len().try_into()?)?;
         writer.write_all(&oid)?;
 
-        let tags = match &self.curve_params {
+        match &self.curve_params {
             EcdhPublicParamsCurve::Curve25519Legacy { p } => {
                 let mut mpi = Vec::with_capacity(33);
                 mpi.push(0x40);
                 mpi.extend_from_slice(p.as_bytes());
                 let mpi = Mpi::from_slice(&mpi);
                 mpi.to_writer(writer)?;
-                Some((self.hash, self.alg_sym, &self.ecdh_kdf_type))
             }
             EcdhPublicParamsCurve::P256 { p } => {
                 let p = Mpi::from_slice(p.to_sec1_bytes().as_ref());
                 p.to_writer(writer)?;
-                Some((self.hash, self.alg_sym, &self.ecdh_kdf_type))
             }
             EcdhPublicParamsCurve::P384 { p } => {
                 let p = Mpi::from_slice(p.to_sec1_bytes().as_ref());
                 p.to_writer(writer)?;
-                Some((self.hash, self.alg_sym, &self.ecdh_kdf_type))
             }
             EcdhPublicParamsCurve::P521 { p } => {
                 let p = Mpi::from_slice(p.to_sec1_bytes().as_ref());
                 p.to_writer(writer)?;
-                Some((self.hash, self.alg_sym, &self.ecdh_kdf_type))
             }
             EcdhPublicParamsCurve::Brainpool256 { p } => {
                 p.to_writer(writer)?;
-                Some((self.hash, self.alg_sym, &self.ecdh_kdf_type))
             }
             EcdhPublicParamsCurve::Brainpool384 { p } => {
                 p.to_writer(writer)?;
-                Some((self.hash, self.alg_sym, &self.ecdh_kdf_type))
             }
             EcdhPublicParamsCurve::Brainpool512 { p } => {
                 p.to_writer(writer)?;
-                Some((self.hash, self.alg_sym, &self.ecdh_kdf_type))
             }
             EcdhPublicParamsCurve::Unsupported { opaque, .. } => {
                 writer.write_all(opaque.as_ref())?;
-                Some((self.hash, self.alg_sym, &self.ecdh_kdf_type))
             }
-        };
+        }
 
-        if let Some((hash, alg_sym, ecdh_kdf_type)) = tags {
-            writer.write_u8(ecdh_kdf_type.param_len())?;
-            writer.write_u8((*ecdh_kdf_type).into())?;
+        writer.write_u8(self.ecdh_kdf_type.param_len())?;
+        writer.write_u8(self.ecdh_kdf_type.into())?;
 
-            writer.write_u8(hash.into())?;
-            writer.write_u8(alg_sym.into())?;
+        writer.write_u8(self.hash.into())?;
+        writer.write_u8(self.alg_sym.into())?;
 
-            #[cfg(feature = "draft-wussler-openpgp-forwarding")]
-            if let EcdhKdfType::Replaced {
-                replacement_fingerprint,
-            } = ecdh_kdf_type
-            {
-                writer.write_all(&replacement_fingerprint[..])?; // 20 byte v4 fingerprint
-            }
+        #[cfg(feature = "draft-wussler-openpgp-forwarding")]
+        if let EcdhKdfType::Replaced {
+            replacement_fingerprint,
+        } = self.ecdh_kdf_type
+        {
+            writer.write_all(&replacement_fingerprint[..])?; // 20 byte v4 fingerprint
         }
 
         Ok(())
