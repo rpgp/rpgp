@@ -21,7 +21,7 @@ fn parse_pub_priv_fields<B: BufRead>(
         Some(pub_len) => {
             // Use the pub_len hint to make sure we consume no more or less
             let mut public = i.read_take(pub_len);
-            let pp = PublicParams::try_from_reader(typ, Some(pub_len), &mut public)?;
+            let pp = PublicParams::try_from_reader(typ, Some(pub_len), &mut public, key_ver)?;
 
             ensure!(
                 !public.has_remaining()?,
@@ -29,7 +29,7 @@ fn parse_pub_priv_fields<B: BufRead>(
             );
             pp
         }
-        None => PublicParams::try_from_reader(typ, None, &mut i)?,
+        None => PublicParams::try_from_reader(typ, None, &mut i, key_ver)?,
     };
 
     let v = i.rest()?;

@@ -32,9 +32,9 @@ fn public_key_parser_v4_v6<B: BufRead>(
     };
 
     let params = if let Some(pub_len) = pub_len {
-        PublicParams::try_from_reader(alg, Some(pub_len), i.read_take(pub_len))?
+        PublicParams::try_from_reader(alg, Some(pub_len), i.read_take(pub_len), *key_ver)?
     } else {
-        PublicParams::try_from_reader(alg, None, &mut i)?
+        PublicParams::try_from_reader(alg, None, &mut i, *key_ver)?
     };
 
     Ok((*key_ver, alg, created_at, None, params))
@@ -53,7 +53,7 @@ fn public_key_parser_v2_v3<B: BufRead>(
     let created_at = i.read_timestamp()?;
     let exp = i.read_be_u16()?;
     let alg = i.read_u8().map(PublicKeyAlgorithm::from)?;
-    let params = PublicParams::try_from_reader(alg, None, &mut i)?;
+    let params = PublicParams::try_from_reader(alg, None, &mut i, *key_ver)?;
 
     Ok((*key_ver, alg, created_at, Some(exp), params))
 }

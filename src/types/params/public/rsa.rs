@@ -2,7 +2,11 @@ use std::io::{self, BufRead};
 
 use rsa::traits::PublicKeyParts;
 
-use crate::{errors::Result, ser::Serialize, types::Mpi};
+use crate::{
+    errors::Result,
+    ser::Serialize,
+    types::{KeyVersion, Mpi},
+};
 
 /// Raw RSA public key material
 #[derive(Debug, PartialEq, Eq, Clone)]
@@ -13,9 +17,15 @@ pub struct RsaPublicParams {
 }
 
 impl RsaPublicParams {
-    pub fn try_from_reader<B: BufRead>(mut i: B) -> Result<Self> {
-        let n = Mpi::try_from_reader(&mut i)?;
-        let e = Mpi::try_from_reader(&mut i)?;
+    pub fn try_from_reader<B: BufRead>(mut i: B, version: KeyVersion) -> Result<Self> {
+        let read_mpi: fn(&mut B) -> Result<Mpi> = if version < KeyVersion::V6 {
+            |i| Mpi::try_from_reader_lenient(i)
+        } else {
+            |i| Mpi::try_from_reader(i)
+        };
+
+        let n = read_mpi(&mut i)?;
+        let e = read_mpi(&mut i)?;
 
         let params = RsaPublicParams::try_from_mpi(n, e)?;
         Ok(params)
@@ -85,7 +95,7 @@ mod tests {
         fn params_roundtrip(params: RsaPublicParams) {
             let mut buf = Vec::new();
             params.to_writer(&mut buf)?;
-            let new_params = RsaPublicParams::try_from_reader(&mut &buf[..])?;
+            let new_params = RsaPublicParams::try_from_reader(&mut &buf[..], KeyVersion::V4)?;
             prop_assert_eq!(params, new_params);
         }
     }
