@@ -1,18 +1,22 @@
 use std::io::BufReader;
 
 use pgp::{
-    composed::{Deserializable, Message, SignedSecretKey},
-    crypto::{checksum, hash::HashAlgorithm, public_key::PublicKeyAlgorithm},
+    composed::{Deserializable, Message, MessageBuilder, SignedSecretKey},
+    crypto::{
+        checksum, hash::HashAlgorithm, public_key::PublicKeyAlgorithm, sym::SymmetricKeyAlgorithm,
+    },
+    errors::Error,
     packet::{
-        LiteralData, NewPacketHeader, OnePassSignature, PacketHeader, PacketTrait, PubKeyInner,
-        PublicKey, Signature, SignatureType,
+        LiteralData, NewPacketHeader, OnePassSignature, Packet, PacketHeader, PacketParser,
+        PacketTrait, PubKeyInner, PublicKey, Signature, SignatureConfig, SignatureType,
     },
     ser::Serialize,
     types::{
         EncryptionKey, KeyDetails, KeyId, KeyVersion, Mpi, PacketLength, Password, PublicParams,
-        S2kParams, Tag, Timestamp,
+        S2kParams, SignatureBytes, Tag, Timestamp,
     },
 };
+use rand::{SeedableRng, rngs::ChaCha8Rng};
 use rsa::BoxedUint;
 
 /// Returns an unencrypted v4 RSA secret key packet whose primes `p` and `q` are both 7.
@@ -556,4 +560,139 @@ fn rsa_secret_key_in_place_of_signature_is_rejected() {
 
     let mut msg = Message::from_bytes(&bytes[..]).unwrap();
     assert!(msg.as_data_vec().is_err());
+}
+
+/// Returns the bytes of `packet`, including its header.
+fn packet_bytes(packet: &impl PacketTrait) -> Vec<u8> {
+    let mut out = Vec::new();
+    packet.to_writer_with_header(&mut out).unwrap();
+    out
+}
+
+/// Returns `packet` with its body padded to 8 KiB and followed by a literal data packet.
+fn with_smuggled_literal(packet: &impl PacketTrait) -> Vec<u8> {
+    let mut body = packet.to_bytes().unwrap();
+    body.resize(8192, 0);
+    LiteralData::from_bytes("", b"SMUGGLED".to_vec().into())
+        .unwrap()
+        .to_writer_with_header(&mut body)
+        .unwrap();
+
+    let mut out = Vec::new();
+    PacketHeader::new_fixed(packet.tag(), body.len().try_into().unwrap())
+        .to_writer(&mut out)
+        .unwrap();
+    out.extend_from_slice(&body);
+    out
+}
+
+#[test]
+fn esk_with_trailing_bytes_is_rejected() {
+    let mut rng = ChaCha8Rng::seed_from_u64(0);
+    let (key, _) = SignedSecretKey::from_armor_single(
+        std::fs::File::open("tests/unit-tests/padding/alice.key").unwrap(),
+    )
+    .unwrap();
+    let mut builder = MessageBuilder::from_bytes("", b"REAL".to_vec())
+        .seipd_v1(&mut rng, SymmetricKeyAlgorithm::AES128);
+    builder
+        .encrypt_to_key(&mut rng, &key.secret_subkeys[0].public_key())
+        .unwrap();
+    let encrypted = builder.to_vec(&mut rng).unwrap();
+
+    let mut packets = PacketParser::new(&encrypted[..]);
+    let Some(Ok(Packet::PublicKeyEncryptedSessionKey(pkesk))) = packets.next() else {
+        panic!("expected a PKESK");
+    };
+    let Some(Ok(Packet::SymEncryptedProtectedData(seipd))) = packets.next() else {
+        panic!("expected a SEIPD");
+    };
+
+    let clean = [packet_bytes(&pkesk), packet_bytes(&seipd)].concat();
+    let mut decrypted = Message::from_bytes(&clean[..])
+        .unwrap()
+        .decrypt(&Password::empty(), &key)
+        .unwrap();
+    assert_eq!(decrypted.as_data_vec().unwrap(), b"REAL");
+
+    for bytes in [
+        [with_smuggled_literal(&pkesk), packet_bytes(&seipd)].concat(),
+        [
+            packet_bytes(&pkesk),
+            with_smuggled_literal(&pkesk),
+            packet_bytes(&seipd),
+        ]
+        .concat(),
+    ] {
+        let Err(Error::IO { source, .. }) = Message::from_bytes(&bytes[..]) else {
+            panic!("expected an IO error");
+        };
+        assert!(matches!(
+            source.get_ref().and_then(|err| err.downcast_ref::<Error>()),
+            Some(Error::PacketTooLarge { .. })
+        ));
+    }
+}
+
+#[test]
+fn signature_with_trailing_bytes_never_verifies() {
+    let ops = OnePassSignature::v3(
+        SignatureType::Binary,
+        HashAlgorithm::Sha256,
+        PublicKeyAlgorithm::RSA,
+        KeyId::from([0x11; 8]),
+    );
+    let signature = Signature::from_config(
+        SignatureConfig::v4(
+            SignatureType::Binary,
+            PublicKeyAlgorithm::RSA,
+            HashAlgorithm::Sha256,
+        ),
+        [0xAB, 0xCD],
+        SignatureBytes::Mpis(vec![Mpi::from_slice(&[0xFF])]),
+    )
+    .unwrap();
+    let literal = packet_bytes(&LiteralData::from_bytes("", b"REAL".to_vec().into()).unwrap());
+
+    for (bytes, is_verifiable) in [
+        (
+            [
+                packet_bytes(&ops),
+                literal.clone(),
+                packet_bytes(&signature),
+            ]
+            .concat(),
+            true,
+        ),
+        (
+            [with_smuggled_literal(&signature), literal.clone()].concat(),
+            false,
+        ),
+        (
+            [
+                with_smuggled_literal(&ops),
+                literal.clone(),
+                packet_bytes(&signature),
+            ]
+            .concat(),
+            false,
+        ),
+        (
+            [
+                packet_bytes(&ops),
+                literal.clone(),
+                with_smuggled_literal(&signature),
+            ]
+            .concat(),
+            false,
+        ),
+    ] {
+        let mut msg = Message::from_bytes(&bytes[..]).unwrap();
+        assert_eq!(msg.as_data_vec().unwrap(), b"REAL");
+
+        let Message::Signed { reader, .. } = &msg else {
+            panic!("expected a signed message");
+        };
+        assert_eq!(reader.hash(0).unwrap().is_some(), is_verifiable);
+    }
 }

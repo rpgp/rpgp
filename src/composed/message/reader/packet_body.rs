@@ -134,7 +134,42 @@ impl<R: BufRead> PacketBodyReader<R> {
         matches!(self.state, State::Done { .. })
     }
 
-    pub fn into_inner(self) -> io::Result<R> {
+    /// Skips the rest of the packet body, and fails if any of it was left unread.
+    pub(crate) fn ensure_consumed(&mut self) -> crate::errors::Result<()> {
+        let size = self.skip_rest()?;
+        if size > 0 {
+            return Err(crate::errors::Error::PacketTooLarge { size });
+        }
+        Ok(())
+    }
+
+    /// Returns the source positioned after this packet, and fails if part of the body was left unread.
+    pub fn into_inner(mut self) -> io::Result<R> {
+        self.ensure_consumed()
+            .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
+        self.into_source()
+    }
+
+    /// Skips the rest of this packet and returns the source, positioned after it.
+    pub fn skip(mut self) -> io::Result<R> {
+        self.skip_rest()?;
+        self.into_source()
+    }
+
+    /// Skips the rest of the packet body and returns how many bytes it skipped.
+    fn skip_rest(&mut self) -> io::Result<u64> {
+        let mut skipped = 0;
+        loop {
+            let len = self.fill_buf()?.len();
+            if len == 0 {
+                return Ok(skipped);
+            }
+            self.consume(len);
+            skipped += len as u64;
+        }
+    }
+
+    fn into_source(self) -> io::Result<R> {
         match self.state {
             State::Body { source, .. } => Ok(source.into_inner()),
             State::Done { source } => Ok(source),

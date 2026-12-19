@@ -120,6 +120,18 @@ impl OnePassSignature {
         }
     }
 
+    /// Marks this OPS as unknown, so no signature matches it.
+    pub(crate) fn into_unknown(self) -> Self {
+        let version = self.version();
+        Self {
+            version_specific: OpsVersionSpecific::Unknown {
+                version,
+                data: Bytes::new(),
+            },
+            ..self
+        }
+    }
+
     /// Check if this OPS contains the same metadata as `sig`.
     ///
     /// This is used to determine if the Signature packet in a one pass signed message is acceptable

@@ -3,6 +3,8 @@ use std::{
     path::Path,
 };
 
+use log::warn;
+
 use super::{
     DebugBufRead, MessageReader, PacketBodyReader,
     reader::{CompressedDataReader, LiteralDataReader, SignatureManyReader},
@@ -10,9 +12,8 @@ use super::{
 use crate::{
     armor::{BlockType, DearmorOptions},
     composed::{Edata, Esk, SignaturePacket, message::Message, shared::is_binary},
-    errors::{Result, bail, format_err, unimplemented_err},
+    errors::{Error, Result, bail, format_err, unimplemented_err},
     packet::{ProtectedDataConfig, SymEncryptedProtectedDataConfig},
-    parsing_reader::BufReadParsing,
     types::{PkeskVersion, SkeskVersion, Tag},
 };
 
@@ -98,6 +99,16 @@ impl<'a> MessageParser<'a> {
                                 packet.packet_header(),
                                 &mut packet,
                             )?;
+                            // RFC 9580, section 5.2.5: a malformed signature is ignored for
+                            // validation, but must not halt processing.
+                            let signature = match packet.ensure_consumed() {
+                                Ok(()) => signature,
+                                Err(Error::PacketTooLarge { size }) => {
+                                    warn!("ignoring signature with {size} trailing bytes");
+                                    signature.into_unknown()
+                                }
+                                Err(err) => return Err(err),
+                            };
                             self.messages.push(SignaturePacket::Signature { signature });
                             // Keep original is_nested - the outer Signed message inherits it.
                             self.current = MessageParserState::Start {
@@ -115,6 +126,16 @@ impl<'a> MessageParser<'a> {
                                 packet.packet_header(),
                                 &mut packet,
                             )?;
+                            // RFC 9580, section 5.2.5: a malformed one-pass signature is ignored for
+                            // validation, but must not halt processing.
+                            let signature = match packet.ensure_consumed() {
+                                Ok(()) => signature,
+                                Err(Error::PacketTooLarge { size }) => {
+                                    warn!("ignoring one-pass signature with {size} trailing bytes");
+                                    signature.into_unknown()
+                                }
+                                Err(err) => return Err(err),
+                            };
                             self.messages.push(SignaturePacket::Ops { signature });
                             // Keep original is_nested - the outer Signed message inherits it.
                             self.current = MessageParserState::Start {
@@ -144,20 +165,16 @@ impl<'a> MessageParser<'a> {
                             return self.finish(message, is_nested);
                         }
                         Tag::Padding => {
-                            // drain reader
-                            packet.drain()?;
                             // Keep original is_nested since Padding is a skipped packet
                             self.current = MessageParserState::Start {
-                                packets: crate::packet::PacketParser::new(packet.into_inner()?),
+                                packets: crate::packet::PacketParser::new(packet.skip()?),
                                 is_nested,
                                 is_first,
                             };
                         }
                         Tag::Marker => {
-                            // drain reader
-                            packet.drain()?;
                             self.current = MessageParserState::Start {
-                                packets: crate::packet::PacketParser::new(packet.into_inner()?),
+                                packets: crate::packet::PacketParser::new(packet.skip()?),
                                 is_nested,
                                 is_first,
                             };
@@ -165,10 +182,8 @@ impl<'a> MessageParser<'a> {
                         Tag::UnassignedNonCritical(_) | Tag::Experimental(_) => {
                             // Skip "Unassigned Non-Critical" and "Private or Experimental Use" packets
 
-                            // drain reader
-                            packet.drain()?;
                             self.current = MessageParserState::Start {
-                                packets: crate::packet::PacketParser::new(packet.into_inner()?),
+                                packets: crate::packet::PacketParser::new(packet.skip()?),
                                 is_nested,
                                 is_first,
                             };
@@ -268,14 +283,10 @@ impl<'a> MessageParser<'a> {
                     }));
                 }
                 Tag::Padding => {
-                    // drain reader
-                    packet.drain()?;
-                    packets = crate::packet::PacketParser::new(packet.into_inner()?);
+                    packets = crate::packet::PacketParser::new(packet.skip()?);
                 }
                 Tag::Marker => {
-                    // drain reader
-                    packet.drain()?;
-                    packets = crate::packet::PacketParser::new(packet.into_inner()?);
+                    packets = crate::packet::PacketParser::new(packet.skip()?);
                 }
                 _ => {
                     bail!("unexpected tag in an encrypted message: {:?}", tag);
