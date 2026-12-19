@@ -11,7 +11,7 @@ use crate::{
         hash::HashAlgorithm,
         sym::SymmetricKeyAlgorithm,
     },
-    errors::{Result, bail, ensure_eq, format_err},
+    errors::{Result, bail, ensure_eq, format_err, unsupported_err},
     parsing_reader::BufReadParsing,
     ser::Serialize,
     types::Mpi,
@@ -321,6 +321,27 @@ impl EcdhPublicParams {
         alg_sym: SymmetricKeyAlgorithm,
         ecdh_kdf_type: EcdhKdfType,
     ) -> Result<Self> {
+        // Require uncompressed SEC1 points for NistP and Brainpool
+        // <https://www.rfc-editor.org/info/rfc9580/#name-ec-point-wire-formats>
+        if matches!(
+            curve,
+            ECCCurve::P256
+                | ECCCurve::P384
+                | ECCCurve::P521
+                | ECCCurve::BrainpoolP256r1
+                | ECCCurve::BrainpoolP384r1
+                | ECCCurve::BrainpoolP512r1
+        ) {
+            let tag = p.as_ref().first();
+            if tag != Some(&0x04) {
+                unsupported_err!(
+                    "ECDH Curve MPI ({:?}) uses unsupported SEC1 tag {:02x?}",
+                    curve,
+                    tag
+                );
+            }
+        }
+
         let curve_params = match curve {
             ECCCurve::Curve25519Legacy => {
                 ensure_eq!(p.len(), 33, "invalid public key length");

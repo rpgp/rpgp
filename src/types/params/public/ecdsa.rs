@@ -11,7 +11,7 @@ use elliptic_curve::{
 
 use crate::{
     crypto::ecc_curve::{ECCCurve, ecc_curve_from_oid},
-    errors::{Result, format_err},
+    errors::{Result, format_err, unsupported_err},
     parsing_reader::BufReadParsing,
     ser::Serialize,
     types::Mpi,
@@ -84,6 +84,12 @@ impl EcdsaPublicParams {
         AffinePoint<C>: FromSec1Point<C> + ToSec1Point<C>,
     {
         let p = Mpi::try_from_reader(&mut i)?;
+
+        let tag = p.as_ref().first();
+        if tag != Some(&0x04) {
+            unsupported_err!("ECDSA Curve MPI uses unsupported SEC1 tag {:02x?}", tag);
+        }
+
         let mut key = [0u8; LEN];
         key.get_mut(..p.len())
             .ok_or_else(|| format_err!("invalid public key length"))?
