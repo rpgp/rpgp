@@ -222,6 +222,12 @@ impl Signature {
         }
     }
 
+    /// Marks this signature as unknown, so it never verifies.
+    pub(crate) fn into_unknown(self) -> Self {
+        let version = self.version();
+        Self::unknown(self.packet_header, version, Bytes::new())
+    }
+
     pub fn from_config(
         config: SignatureConfig,
         signed_hash_value: [u8; 2],

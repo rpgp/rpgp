@@ -162,19 +162,19 @@ parse_dumps!(
         17_607,
         // Hash::Other(4)
         0,
-        24,
-        3362,
+        23,
+        3363,
         20_993
     ),
     (
         test_parse_dumps_1,
         1,
-        17_455,
+        17_456,
         // - Hash::Other(4)
         // - Elgamal verify
         6,
-        13,
-        3522,
+        11,
+        3523,
         20_996
     ),
     (
@@ -206,8 +206,8 @@ parse_dumps!(
         17_499,
         // - Elgamal verify - gets hidden?
         2,
-        8,
-        3483,
+        7,
+        3484,
         20_992
     ),
     (

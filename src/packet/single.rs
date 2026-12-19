@@ -105,9 +105,15 @@ impl Packet {
             Ok(res) => {
                 if drained_bytes > 0 {
                     warn!("failed to consume data: {drained_bytes} bytes too many");
-                    Err(Error::PacketTooLarge {
-                        size: drained_bytes,
-                    })
+                    match res {
+                        // RFC 9580, section 5.2.5: a malformed signature is ignored for
+                        // validation, but must not halt processing.
+                        Packet::Signature(signature) => Ok(signature.into_unknown().into()),
+                        Packet::OnePassSignature(ops) => Ok(ops.into_unknown().into()),
+                        _ => Err(Error::PacketTooLarge {
+                            size: drained_bytes,
+                        }),
+                    }
                 } else {
                     Ok(res)
                 }
