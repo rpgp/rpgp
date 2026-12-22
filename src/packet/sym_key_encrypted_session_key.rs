@@ -469,16 +469,31 @@ fn parse_v6<B: BufRead>(
     packet_header: PacketHeader,
     mut i: B,
 ) -> Result<SymKeyEncryptedSessionKey> {
-    let _count = i.read_u8()?;
+    let count = i.read_u8()?;
     let sym_alg = i.read_u8().map(SymmetricKeyAlgorithm::from)?;
     let aead = i.read_u8().map(AeadAlgorithm::from)?;
     let s2k_len = i.read_u8()?;
-    let s2k_data = i.read_take(s2k_len.into());
-    let s2k = StringToKey::try_from_reader(s2k_data)?;
+    let mut s2k_data = i.read_take(s2k_len.into());
+    let s2k = StringToKey::try_from_reader(&mut s2k_data)?;
+    // The S2K length octet counts the specifier; bytes left in that window are refused.
+    ensure!(
+        !s2k_data.has_remaining()?,
+        "invalid v6 SKESK: S2K length octet {} exceeds the S2K specifier",
+        s2k_len
+    );
 
     let Some(iv_size) = aead.iv_size() else {
         bail!("Unsupported AEAD mode {:?}", aead);
     };
+    // The count octet counts the five fields before the encrypted key: the three
+    // algorithm and length octets, the S2K specifier and the nonce.
+    let expected_count = 3 + usize::from(s2k_len) + iv_size;
+    ensure!(
+        usize::from(count) == expected_count,
+        "invalid v6 SKESK: field count octet {} does not match {}",
+        count,
+        expected_count
+    );
     let iv = i.take_bytes(iv_size)?;
     let aead_tag_size = aead.tag_size().unwrap_or_default();
     let esk = i.rest()?;
@@ -746,6 +761,118 @@ mod tests {
 
         fn arbitrary_with(_args: Self::Parameters) -> Self::Strategy {
             prop_oneof![v4_gen(), v6_gen(),].boxed()
+        }
+    }
+
+    fn v6_fixture() -> (SymKeyEncryptedSessionKey, Vec<u8>) {
+        let mut rng = ChaCha8Rng::seed_from_u64(0);
+        let s2k = StringToKey::Salted {
+            hash_alg: HashAlgorithm::Sha256,
+            salt: [7; 8],
+        };
+        let packet = SymKeyEncryptedSessionKey::encrypt_v6(
+            &mut rng,
+            &"password".into(),
+            &[9u8; 32].to_vec().into(),
+            s2k,
+            SymmetricKeyAlgorithm::AES256,
+            AeadAlgorithm::Ocb,
+        )
+        .unwrap();
+        let mut buf = Vec::new();
+        packet.to_writer(&mut buf).unwrap();
+        (packet, buf)
+    }
+
+    #[test]
+    fn v6_accepts_correct_length_octets() {
+        let (packet, buf) = v6_fixture();
+        // version, count, sym alg, aead, s2k len
+        assert_eq!(buf[..5], [6, 0x1C, 9, 2, 0x0A]);
+        let parsed =
+            SymKeyEncryptedSessionKey::try_from_reader(*packet.packet_header(), &mut &buf[..])
+                .unwrap();
+        assert_eq!(packet, parsed);
+    }
+
+    const COUNT_ERR: &str = "field count octet";
+    const S2K_ERR: &str = "S2K length octet";
+
+    fn parse_err(packet: &SymKeyEncryptedSessionKey, bytes: &[u8]) -> String {
+        SymKeyEncryptedSessionKey::try_from_reader(*packet.packet_header(), &mut &bytes[..])
+            .expect_err("packet was accepted")
+            .to_string()
+    }
+
+    #[test]
+    fn v6_rejects_wrong_count_octet() {
+        let (packet, buf) = v6_fixture();
+        for bad in [0u8, 0x1B, 0x1D, 0xFF] {
+            let mut bytes = buf.clone();
+            bytes[1] = bad;
+            let err = parse_err(&packet, &bytes);
+            assert!(err.contains(COUNT_ERR), "count octet {bad:#x}: {err}");
+        }
+    }
+
+    #[test]
+    fn v6_rejects_wrong_s2k_length_octet() {
+        let (packet, buf) = v6_fixture();
+        let iv_size = AeadAlgorithm::from(buf[3]).iv_size().unwrap();
+        // Larger values keep the count octet consistent so only the S2K check can fire.
+        for bad in [0x0Bu8, 0x0C, 0x8A] {
+            let mut bytes = buf.clone();
+            bytes[4] = bad;
+            bytes[1] = u8::try_from(3 + usize::from(bad) + iv_size).unwrap();
+            let err = parse_err(&packet, &bytes);
+            assert!(err.contains(S2K_ERR), "S2K length octet {bad:#x}: {err}");
+        }
+    }
+
+    #[test]
+    fn v6_short_s2k_length_octet_is_refused() {
+        // Not new: the specifier read runs out of data, before the length checks.
+        let (packet, buf) = v6_fixture();
+        let iv_size = AeadAlgorithm::from(buf[3]).iv_size().unwrap();
+        let mut bytes = buf.clone();
+        bytes[4] = 0x09;
+        bytes[1] = u8::try_from(3 + 9 + iv_size).unwrap();
+        let err = parse_err(&packet, &bytes);
+        assert!(!err.contains(COUNT_ERR) && !err.contains(S2K_ERR), "{err}");
+    }
+
+    proptest! {
+        #[test]
+        fn v6_wrong_count_octet(packet in v6_gen()) {
+            let mut buf = Vec::new();
+            packet.to_writer(&mut buf).unwrap();
+            for bad in 0..=u8::MAX {
+                if bad == buf[1] {
+                    continue;
+                }
+                let mut bytes = buf.clone();
+                bytes[1] = bad;
+                let err = parse_err(&packet, &bytes);
+                prop_assert!(err.contains(COUNT_ERR), "count octet {bad:#x}: {err}");
+            }
+        }
+
+        #[test]
+        fn v6_larger_s2k_length_octet(packet in v6_gen()) {
+            let mut buf = Vec::new();
+            packet.to_writer(&mut buf).unwrap();
+            let iv_size = AeadAlgorithm::from(buf[3]).iv_size().unwrap();
+            let real = usize::from(buf[4]);
+            // The window stays inside the packet, so only leftover S2K bytes can be wrong.
+            let room = buf.len() - 5 - real;
+            let max = (usize::from(u8::MAX) - 3 - iv_size).min(real + room);
+            for bad in real + 1..=max {
+                let mut bytes = buf.clone();
+                bytes[4] = u8::try_from(bad).unwrap();
+                bytes[1] = u8::try_from(3 + bad + iv_size).unwrap();
+                let err = parse_err(&packet, &bytes);
+                prop_assert!(err.contains(S2K_ERR), "S2K length octet {bad:#x}: {err}");
+            }
         }
     }
 
