@@ -54,7 +54,7 @@ impl SecretKey {
 
         let key = rsa::PrivateKey::new(rng, bit_size)?;
 
-        Ok(SecretKey(key))
+        Ok(SecretKey(order_primes(key)?))
     }
 
     pub(crate) fn try_from_mpi(
@@ -102,6 +102,26 @@ impl SecretKey {
 
         Ok((d.to_vec(), p.to_vec(), q.to_vec(), u.to_vec()))
     }
+}
+
+/// Orders the primes such that `p < q`, as OpenPGP requires
+/// (RFC 9580, section 5.5.5.1). The `rsa` crate does not order them, and some
+/// implementations (e.g. GnuPG >= 2.5.19) reject a secret key with `p > q`.
+fn order_primes(key: rsa::PrivateKey) -> Result<rsa::PrivateKey> {
+    let [p, q] = key.primes() else {
+        bail!("RSA private key does not have two primes");
+    };
+    if p.as_ref() < q.as_ref() {
+        return Ok(key);
+    }
+
+    let ordered = rsa::PrivateKey::from_components(
+        key.n().clone().get(),
+        key.e().clone(),
+        key.d().clone(),
+        vec![q.clone().get(), p.clone().get()],
+    )?;
+    Ok(ordered)
 }
 
 /// Returns `u`, the inverse of `p` modulo `q`.
@@ -268,6 +288,24 @@ mod tests {
 
     use super::*;
     use crate::crypto::Decryptor;
+
+    /// OpenPGP requires `p < q` and `u = p^-1 mod q` (RFC 9580, section 5.5.5.1).
+    #[test]
+    fn generated_keys_have_ordered_primes() {
+        for seed in 0..16 {
+            let mut rng = ChaCha8Rng::seed_from_u64(seed);
+            let key = SecretKey::generate(&mut rng, 1024).expect("key");
+
+            let (_d, p, q, u) = key.to_mpi().expect("mpis");
+            let p: BoxedUint = p.into();
+            let q: BoxedUint = q.into();
+            assert!(p < q, "seed {seed}: p must be smaller than q");
+
+            let q = Odd::new(q).expect("odd prime");
+            let inverse = p.invert_mod(q.as_nz_ref()).expect("coprime");
+            assert_eq!(BoxedUint::from(u), inverse, "seed {seed}");
+        }
+    }
 
     /// A ciphertext whose MPI is shorter than the modulus (its leading
     /// octets were zero) decrypts like any other.
