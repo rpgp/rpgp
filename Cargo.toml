@@ -91,8 +91,7 @@ aes-gcm = { version = "0.11", default-features = false, features = ["aes"] }
 eax = { version = "0.6", default-features = false }
 ocb3 = { version = "0.2", default-features = false }
 aes-kw = { version = "0.3" }
-ed448-goldilocks = { version = "=0.14.0-pre.15", default-features = false, features = ["signing"] }
-x448 = { version = "=0.14.0-pre.12", default-features = false, features = ["static_secrets"] }
+cx448 = { version = "0.2.0", default-features = false, features = ["rand_core", "signature", "zeroize"] }
 x25519-dalek = { version = "3", default-features = false, features = [
     "precomputed-tables",
     "zeroize",

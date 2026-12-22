@@ -141,9 +141,7 @@ pub enum Error {
         backtrace: Option<Backtrace>,
     },
     #[snafu(transparent)]
-    SigningError {
-        source: ed448_goldilocks::SigningError,
-    },
+    SigningError { source: cx448::SignatureError },
 }
 
 impl From<crate::crypto::hash::Error> for Error {

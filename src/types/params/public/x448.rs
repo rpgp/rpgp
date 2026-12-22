@@ -9,7 +9,7 @@ use crate::{
 /// Raw X448 public key material
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct X448PublicParams {
-    pub key: x448::PublicKey,
+    pub key: cx448::x448::PublicKey,
 }
 
 impl X448PublicParams {
@@ -18,7 +18,7 @@ impl X448PublicParams {
         let key = i.read_arr::<56>()?;
 
         let params = X448PublicParams {
-            key: x448::PublicKey::from_bytes(&key)
+            key: cx448::x448::PublicKey::from_bytes(&key)
                 .ok_or_else(|| format_err!("invalid x448 public key"))?,
         };
 
@@ -53,7 +53,7 @@ mod tests {
             fn from_seed(seed: u64) -> X448PublicParams {
                 let mut rng = rand::rngs::ChaCha8Rng::seed_from_u64(seed);
 
-                let secret = x448::EphemeralSecret::generate_from_rng(&mut rng);
+                let secret = cx448::x448::EphemeralSecret::generate_from_rng(&mut rng);
                 X448PublicParams {
                     key: (&secret).into(),
                 }
