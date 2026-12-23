@@ -221,7 +221,7 @@ impl PlainSecretParams {
                     data: pub_params, ..
                 },
             ) => {
-                let data = Zeroizing::new(i.rest()?.to_vec());
+                let data = i.rest_zeroizing()?;
                 Self::Unknown {
                     alg,
                     data,
