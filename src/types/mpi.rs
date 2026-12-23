@@ -143,13 +143,14 @@ impl From<&NonZero<BoxedUint>> for Mpi {
 
 impl From<Odd<BoxedUint>> for Mpi {
     fn from(other: Odd<BoxedUint>) -> Self {
-        Mpi(other.to_be_bytes().into())
+        Self::from(&other)
     }
 }
 
 impl From<&Odd<BoxedUint>> for Mpi {
     fn from(other: &Odd<BoxedUint>) -> Self {
-        Mpi(other.to_be_bytes().into())
+        // The integer is as wide as its limbs, which can be wider than its value.
+        Mpi::from_slice(&other.to_be_bytes())
     }
 }
 
@@ -223,6 +224,17 @@ mod tests {
                 .prop_map(|v| Mpi::from_slice(&v))
                 .boxed()
         }
+    }
+
+    #[test]
+    fn odd_integer_narrower_than_its_limbs_has_no_leading_zeros() {
+        let value = BoxedUint::from_be_slice(&[0x01, 0xFF], 128).unwrap();
+        let odd = Odd::new(value).unwrap();
+        let expected = Mpi::from_slice(&[0x01, 0xFF]);
+
+        assert_eq!(Mpi::from(&odd), expected);
+        assert_eq!(Mpi::from(odd), expected);
+        assert_eq!(expected.to_bytes().unwrap(), [0x00, 0x09, 0x01, 0xFF]);
     }
 
     #[test]
