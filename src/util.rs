@@ -266,9 +266,6 @@ pub(crate) mod test {
     }
 
     pub(crate) fn check_strings(a: impl AsRef<str>, b: impl AsRef<str>) {
-        assert_eq!(
-            escape_string::escape(a.as_ref()),
-            escape_string::escape(b.as_ref())
-        );
+        assert_eq!(a.as_ref(), b.as_ref());
     }
 }
