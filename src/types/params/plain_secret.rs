@@ -305,9 +305,9 @@ impl PlainSecretParams {
 
     /// Uses sha1_checked
     pub fn checksum_sha1(&self) -> Result<[u8; 20]> {
-        let mut buf = Vec::with_capacity(self.write_len_raw());
-        self.to_writer_raw(&mut buf).expect("known write target");
-        let checksum = checksum::calculate_sha1([&buf])?;
+        let mut buf = Zeroizing::new(Vec::with_capacity(self.write_len_raw()));
+        self.to_writer_raw(&mut *buf).expect("known write target");
+        let checksum = checksum::calculate_sha1([&buf[..]])?;
         Ok(checksum)
     }
 
@@ -353,10 +353,12 @@ impl PlainSecretParams {
                         unimplemented_err!("Encryption for V2/V3 keys is not available")
                     }
                     KeyVersion::V4 | KeyVersion::V6 => {
-                        let mut data = Vec::with_capacity(self.write_len_raw());
+                        let checksum = self.checksum_sha1()?;
+                        // Growing the vector would leave the secret in the old allocation.
+                        let mut data = Vec::with_capacity(self.write_len_raw() + checksum.len());
                         self.to_writer_raw(&mut data).expect("preallocated vector");
 
-                        data.extend_from_slice(&self.checksum_sha1()?[..]);
+                        data.extend_from_slice(&checksum);
                         sym_alg.encrypt_with_iv_regular(key.as_ref(), iv, &mut data)?;
 
                         data
