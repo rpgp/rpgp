@@ -56,7 +56,7 @@ impl SecretKey {
     }
 
     /// Create from the given MPI and matching public params.
-    pub(crate) fn try_from_mpi(pub_params: &DsaPublicParams, x: Mpi) -> Result<Self> {
+    pub(crate) fn try_from_mpi(pub_params: &DsaPublicParams, x: SecretMpi) -> Result<Self> {
         let secret = dsa::SigningKey::from_components(pub_params.key.clone(), x.into())?;
         Ok(Self { key: secret })
     }

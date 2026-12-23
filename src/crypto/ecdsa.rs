@@ -121,7 +121,7 @@ impl SecretKey {
         }
     }
 
-    pub(crate) fn try_from_mpi(pub_params: &EcdsaPublicParams, d: Mpi) -> Result<Self> {
+    pub(crate) fn try_from_mpi(pub_params: &EcdsaPublicParams, d: SecretMpi) -> Result<Self> {
         match pub_params {
             EcdsaPublicParams::P256 { .. } => {
                 let secret = p256::SecretKey::from_slice(d.as_ref())?;

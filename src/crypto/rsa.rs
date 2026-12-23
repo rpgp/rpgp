@@ -59,10 +59,10 @@ impl SecretKey {
 
     pub(crate) fn try_from_mpi(
         pub_params: &RsaPublicParams,
-        d: Mpi,
-        p: Mpi,
-        q: Mpi,
-        _u: Mpi,
+        d: SecretMpi,
+        p: SecretMpi,
+        q: SecretMpi,
+        _u: SecretMpi,
     ) -> Result<Self> {
         let n = pub_params.key.n().clone().get();
         let secret_key = rsa::PrivateKey::from_components(

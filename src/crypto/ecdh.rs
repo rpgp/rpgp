@@ -212,7 +212,7 @@ impl SecretKey {
         }
     }
 
-    pub(crate) fn try_from_mpi(pub_params: &EcdhPublicParams, d: Mpi) -> Result<Self> {
+    pub(crate) fn try_from_mpi(pub_params: &EcdhPublicParams, d: SecretMpi) -> Result<Self> {
         match &pub_params.curve_params {
             EcdhPublicParamsCurve::Curve25519Legacy { .. } => {
                 let key = Curve25519Legacy::try_from_bytes_rev(d.as_ref())?;

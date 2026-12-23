@@ -74,11 +74,35 @@ impl SecretMpi {
         Self(Zeroizing::new(strip_leading_zeros(raw).to_vec()))
     }
 
+    /// Parses the given reader as an MPI, like [`Mpi::try_from_reader`].
+    pub(crate) fn try_from_reader<B: BufRead>(mut i: B) -> Result<Self> {
+        let len_bits = i.read_be_u16()?;
+
+        if len_bits > MAX_EXTERN_MPI_BITS {
+            return Err(InvalidInputSnafu.build());
+        }
+
+        let len_bytes = (len_bits + 7) >> 3;
+
+        let mut n = Zeroizing::new(vec![0u8; usize::from(len_bytes)]);
+        i.read_exact(&mut n)?;
+        let zeros = leading_zeros_offset(&n).unwrap_or(n.len());
+        n.drain(..zeros);
+
+        Ok(Self(n))
+    }
+
     /// Wraps the given bytes as an MPI, without normalizing them.
     ///
     /// Only used to handle reversed Curve25519 "MPIs" and opaque secrets.
     pub(crate) fn from_raw(raw: &[u8]) -> Self {
         Self(Zeroizing::new(raw.to_vec()))
+    }
+}
+
+impl AsRef<[u8]> for SecretMpi {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
     }
 }
 
@@ -186,15 +210,25 @@ impl From<&Odd<BoxedUint>> for Mpi {
 
 impl From<&Mpi> for BoxedUint {
     fn from(other: &Mpi) -> Self {
-        let bytes = other.as_ref();
-        BoxedUint::from_be_slice(
-            bytes,
-            (bytes.len() * 8)
-                .try_into()
-                .expect("invariant violated, MPI should only be MAX_EXTERN_MPI_BITS long"),
-        )
-        .expect("invariant violated, MPI should only be MAX_EXTERN_MPI_BITS long")
+        boxed_uint_from_be_slice(other.as_ref())
     }
+}
+
+impl From<SecretMpi> for BoxedUint {
+    fn from(other: SecretMpi) -> Self {
+        boxed_uint_from_be_slice(other.as_ref())
+    }
+}
+
+/// Converts the bytes of an MPI into a `BoxedUint`.
+fn boxed_uint_from_be_slice(bytes: &[u8]) -> BoxedUint {
+    BoxedUint::from_be_slice(
+        bytes,
+        (bytes.len() * 8)
+            .try_into()
+            .expect("invariant violated, MPI should only be MAX_EXTERN_MPI_BITS long"),
+    )
+    .expect("invariant violated, MPI should only be MAX_EXTERN_MPI_BITS long")
 }
 
 impl From<Mpi> for BoxedUint {

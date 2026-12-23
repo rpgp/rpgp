@@ -26,8 +26,9 @@ use crate::{
     parsing_reader::BufReadParsing,
     ser::Serialize,
     types::{
-        EddsaLegacyPublicParams, EncryptedSecretParams, EskType, KeyDetails, KeyVersion, Mpi,
-        PkeskBytes, PublicParams, S2kParams, StringToKey, Tag, ecdh::EcdhPublicParamsCurve,
+        EddsaLegacyPublicParams, EncryptedSecretParams, EskType, KeyDetails, KeyVersion,
+        PkeskBytes, PublicParams, S2kParams, SecretMpi, StringToKey, Tag,
+        ecdh::EcdhPublicParamsCurve,
     },
     util::TeeWriter,
 };
@@ -106,40 +107,40 @@ impl PlainSecretParams {
                 | PublicKeyAlgorithm::RSASign,
                 PublicParams::RSA(pub_params),
             ) => {
-                let d = Mpi::try_from_reader(&mut i)?;
-                let p = Mpi::try_from_reader(&mut i)?;
-                let q = Mpi::try_from_reader(&mut i)?;
-                let u = Mpi::try_from_reader(&mut i)?;
+                let d = SecretMpi::try_from_reader(&mut i)?;
+                let p = SecretMpi::try_from_reader(&mut i)?;
+                let q = SecretMpi::try_from_reader(&mut i)?;
+                let u = SecretMpi::try_from_reader(&mut i)?;
 
                 let key = crate::crypto::rsa::SecretKey::try_from_mpi(pub_params, d, p, q, u)?;
                 Self::RSA(key)
             }
             (PublicKeyAlgorithm::DSA, PublicParams::DSA(pub_params)) => {
-                let secret = Mpi::try_from_reader(i)?;
+                let secret = SecretMpi::try_from_reader(i)?;
 
                 let key = crate::crypto::dsa::SecretKey::try_from_mpi(pub_params, secret)?;
                 Self::DSA(key)
             }
             (PublicKeyAlgorithm::Elgamal, PublicParams::Elgamal(pub_params)) => {
-                let x = Mpi::try_from_reader(i)?;
+                let x = SecretMpi::try_from_reader(i)?;
                 ensure!(!pub_params.is_encrypt_only(), "inconsistent key state");
                 let key = crate::crypto::elgamal::SecretKey::try_from_mpi(pub_params.clone(), x);
                 Self::Elgamal(key)
             }
             (PublicKeyAlgorithm::ElgamalEncrypt, PublicParams::Elgamal(pub_params)) => {
-                let x = Mpi::try_from_reader(i)?;
+                let x = SecretMpi::try_from_reader(i)?;
                 ensure!(pub_params.is_encrypt_only(), "inconsistent key state");
                 let key = crate::crypto::elgamal::SecretKey::try_from_mpi(pub_params.clone(), x);
                 Self::Elgamal(key)
             }
             (PublicKeyAlgorithm::ECDH, PublicParams::ECDH(pub_params)) => {
-                let secret = Mpi::try_from_reader(i)?;
+                let secret = SecretMpi::try_from_reader(i)?;
 
                 let key = crate::crypto::ecdh::SecretKey::try_from_mpi(pub_params, secret)?;
                 Self::ECDH(key)
             }
             (PublicKeyAlgorithm::ECDSA, PublicParams::ECDSA(pub_params)) => {
-                let secret = Mpi::try_from_reader(i)?;
+                let secret = SecretMpi::try_from_reader(i)?;
 
                 let key = crate::crypto::ecdsa::SecretKey::try_from_mpi(pub_params, secret)?;
                 Self::ECDSA(key)
@@ -148,7 +149,7 @@ impl PlainSecretParams {
                 PublicKeyAlgorithm::EdDSALegacy,
                 PublicParams::EdDSALegacy(EddsaLegacyPublicParams::Ed25519 { .. }),
             ) => {
-                let secret = Mpi::try_from_reader(i)?;
+                let secret = SecretMpi::try_from_reader(i)?;
 
                 const SIZE: usize = ECCCurve::Ed25519Legacy.secret_key_length();
                 let secret = pad_key::<SIZE>(secret.as_ref())?;
@@ -162,9 +163,10 @@ impl PlainSecretParams {
                 PublicKeyAlgorithm::EdDSALegacy,
                 PublicParams::EdDSALegacy(EddsaLegacyPublicParams::Unsupported { curve, .. }),
             ) => {
-                let secret = Mpi::try_from_reader(i)?;
+                let secret = SecretMpi::try_from_reader(i)?;
 
-                let opaque = Bytes::from(secret.to_bytes()?).into();
+                let bytes = Zeroizing::new(secret.to_bytes()?);
+                let opaque = BytesMut::from(&bytes[..]);
                 Self::EdDSALegacy(crate::crypto::eddsa_legacy::SecretKey::Unsupported {
                     curve: curve.clone(),
                     opaque,
