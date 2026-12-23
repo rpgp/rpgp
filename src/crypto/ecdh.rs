@@ -613,7 +613,7 @@ pub fn kdf(hash: HashAlgorithm, x: &[u8], length: usize, param: &[u8]) -> Result
 
 /// PKCS5-style padding, with a block-size of 8.
 /// However, the padding may exceed the length of one block, to obfuscate key size.
-fn pad(plain: &[u8]) -> Vec<u8> {
+fn pad(plain: &[u8]) -> Zeroizing<Vec<u8>> {
     let len = plain.len();
 
     // We produce "short padding" (between 1 and 8 bytes)
@@ -633,7 +633,8 @@ fn pad(plain: &[u8]) -> Vec<u8> {
     let padding = padding as u8;
 
     // Extend length of plain_padded, fill with `padding` value
-    let mut plain_padded = plain.to_vec();
+    let mut plain_padded = Zeroizing::new(Vec::with_capacity(padded_len));
+    plain_padded.extend_from_slice(plain);
     plain_padded.resize(padded_len, padding);
 
     plain_padded
