@@ -684,7 +684,7 @@ impl<'a> Edata<'a> {
     }
 
     /// Returns the length of the session key of a version 2 SEIPD packet, which its cipher fixes.
-    fn v6_session_key_size(&self) -> Option<usize> {
+    fn seipdv2_session_key_size(&self) -> Option<usize> {
         let Self::SymEncryptedProtectedData { reader } = self else {
             return None;
         };
@@ -983,7 +983,7 @@ impl<'a> Message<'a> {
                 // Lets go and find things, with which we can decrypt
                 let decrypt_options = ring.decrypt_options;
                 let (session_key, result) =
-                    ring.find_session_key(&esk, abort_early, edata.v6_session_key_size())?;
+                    ring.find_session_key(&esk, abort_early, edata.seipdv2_session_key_size())?;
                 let Some(session_key) = session_key else {
                     return Err(Error::MissingKey);
                 };
@@ -1218,7 +1218,7 @@ impl TheRing<'_> {
         mut self,
         esk: &[Esk],
         abort_early: bool,
-        v6_session_key_size: Option<usize>,
+        seipdv2_session_key_size: Option<usize>,
     ) -> Result<(Option<PlainSessionKey>, RingResult)> {
         let mut result = RingResult {
             secret_keys: vec![InnerRingResult::Unchecked; self.secret_keys.len()],
@@ -1293,7 +1293,7 @@ impl TheRing<'_> {
                         typ,
                         &key.primary_key,
                         key.primary_key.secret_params().is_encrypted(),
-                        v6_session_key_size,
+                        seipdv2_session_key_size,
                     );
 
                     *key_result = res;
@@ -1333,7 +1333,7 @@ impl TheRing<'_> {
                             typ,
                             &subkey.key,
                             subkey.secret_params().is_encrypted(),
-                            v6_session_key_size,
+                            seipdv2_session_key_size,
                         );
 
                         *key_result = res;
@@ -1454,18 +1454,18 @@ impl TheRing<'_> {
     ///
     /// If `is_locked` is true, try each key_passwords entry (until decryption succeeds).
     ///
-    /// A v6 session key whose length differs from `v6_session_key_size` is not accepted.
+    /// A v6 session key whose length differs from `seipdv2_session_key_size` is not accepted.
     fn try_decrypt(
         &self,
         values: &PkeskBytes,
         typ: EskType,
         dec: &dyn DecryptionKey,
         is_locked: bool,
-        v6_session_key_size: Option<usize>,
+        seipdv2_session_key_size: Option<usize>,
     ) -> (InnerRingResult, Option<PlainSessionKey>) {
         // RSA decryption with a key that does not fit the PKESK does not fail, it returns
         // pseudorandom data, and the checksum of a v6 PKESK accepts 1 in 65536 of those.
-        let fits = |session_key: &PlainSessionKey| match (session_key, v6_session_key_size) {
+        let fits = |session_key: &PlainSessionKey| match (session_key, seipdv2_session_key_size) {
             (PlainSessionKey::V6 { key }, Some(size)) => key.as_ref().len() == size,
             _ => true,
         };
