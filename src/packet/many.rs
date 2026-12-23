@@ -37,14 +37,24 @@ impl<R: BufRead> Iterator for PacketParser<R> {
             return None;
         }
 
+        // Only a real EOF ends the packet sequence cleanly. A truncated header
+        // (UnexpectedEof while parsing the header) is an error.
+        match self.reader.fill_buf() {
+            Ok([]) => {
+                self.is_done = true;
+                return None;
+            }
+            Ok(_) => {}
+            Err(err) => {
+                self.is_done = true;
+                return Some(Err(err.into()));
+            }
+        }
+
         let header = match PacketHeader::try_from_reader(&mut self.reader) {
             Ok(header) => header,
             Err(err) => {
                 self.is_done = true;
-                if err.kind() == std::io::ErrorKind::UnexpectedEof {
-                    return None;
-                }
-
                 return Some(Err(err.into()));
             }
         };
@@ -73,13 +83,23 @@ impl<R: BufRead> PacketParser<R> {
             return None;
         }
 
+        // Only a real EOF ends the packet sequence cleanly. A truncated header
+        // (UnexpectedEof while parsing the header) is an error.
+        match self.reader.fill_buf() {
+            Ok([]) => {
+                self.is_done = true;
+                return None;
+            }
+            Ok(_) => {}
+            Err(err) => {
+                self.is_done = true;
+                return Some(Err(err.into()));
+            }
+        }
+
         let header = match PacketHeader::try_from_reader(&mut self.reader) {
             Ok(header) => header,
             Err(err) => {
-                if err.kind() == std::io::ErrorKind::UnexpectedEof {
-                    return None;
-                }
-
                 self.is_done = true;
                 return Some(Err(err.into()));
             }
@@ -93,6 +113,20 @@ impl<R: BufRead> PacketParser<R> {
     pub fn next_owned(mut self) -> Option<Result<PacketBodyReader<R>>> {
         if self.is_done {
             return None;
+        }
+
+        // Only a real EOF ends the packet sequence cleanly. A truncated header
+        // (UnexpectedEof while parsing the header) is an error.
+        match self.reader.fill_buf() {
+            Ok([]) => {
+                self.is_done = true;
+                return None;
+            }
+            Ok(_) => {}
+            Err(err) => {
+                self.is_done = true;
+                return Some(Err(err.into()));
+            }
         }
 
         let header = match PacketHeader::try_from_reader(&mut self.reader) {
