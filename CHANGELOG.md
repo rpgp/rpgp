@@ -2,6 +2,23 @@
 
 All notable changes to rpgp will be documented in this file.
 
+## [0.23.1](https://github.com/rpgp/rpgp/compare/v0.23.0..0.23.1) - 2026-12-23
+
+### ⛰️  Features
+
+- Zeroize in more places ([#991](https://github.com/rpgp/rpgp/issues/991)) - ([7a3dd88](https://github.com/rpgp/rpgp/commit/7a3dd88ac18a700162dab460e02a92def0fca4f5))
+
+### 🐛 Bug Fixes
+
+- Skip RSA session keys that do not match the message ([#989](https://github.com/rpgp/rpgp/issues/989)) - ([4a133e6](https://github.com/rpgp/rpgp/commit/4a133e6cb16b6c08eaa5d47178eae292e6443a31))
+- Strip leading zeros when converting an odd integer to an MPI ([#990](https://github.com/rpgp/rpgp/issues/990)) - ([1b8b037](https://github.com/rpgp/rpgp/commit/1b8b03709d41b4131483c066078c5068256b0df8))
+- Skip ignored packets without allocating memory - ([6d04687](https://github.com/rpgp/rpgp/commit/6d0468780b4e4136d0ef960e300999783862a892))
+- Generate RSA secret keys with p < q ([#984](https://github.com/rpgp/rpgp/issues/984)) - ([20e6c09](https://github.com/rpgp/rpgp/commit/20e6c0919e13fb4f8e6ddfc7495b7c23f8efc1c5))
+
+### ⚙️ Miscellaneous Tasks
+
+- Remove two empty source files ([#985](https://github.com/rpgp/rpgp/issues/985)) - ([6985e97](https://github.com/rpgp/rpgp/commit/6985e974caae842d43209da2a76cf92efd7e61de))
+
 ## [0.23.0](https://github.com/rpgp/rpgp/compare/v0.22.1..0.23.0) - 2026-12-19
 
 ### ⛰️  Features
