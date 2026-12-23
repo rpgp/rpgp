@@ -2,7 +2,7 @@ use zeroize::Zeroize;
 
 use crate::{
     ser::Serialize,
-    types::{ElgamalPublicParams, Mpi},
+    types::{ElgamalPublicParams, SecretMpi},
 };
 
 /// Secret key for Elgamal.
@@ -17,11 +17,11 @@ pub struct SecretKey {
 }
 
 impl SecretKey {
-    fn to_mpi(&self) -> Mpi {
-        Mpi::from_slice(&self.x)
+    fn to_mpi(&self) -> SecretMpi {
+        SecretMpi::from_slice(&self.x)
     }
 
-    pub(crate) fn try_from_mpi(pub_params: ElgamalPublicParams, x: Mpi) -> Self {
+    pub(crate) fn try_from_mpi(pub_params: ElgamalPublicParams, x: SecretMpi) -> Self {
         Self {
             x: x.as_ref().to_vec(),
             public: pub_params,

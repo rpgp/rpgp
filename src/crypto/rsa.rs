@@ -21,7 +21,7 @@ use crate::{
     crypto::{Decryptor, Signer, hash::HashAlgorithm},
     errors::{Error, Result, bail, format_err, unsupported_err},
     ser::Serialize,
-    types::{Mpi, PkeskBytes, RsaPublicParams, SignatureBytes},
+    types::{Mpi, PkeskBytes, RsaPublicParams, SecretMpi, SignatureBytes},
 };
 
 /// MAX_KEY_SIZE limits rsa key size while parsing public key packets
@@ -59,10 +59,10 @@ impl SecretKey {
 
     pub(crate) fn try_from_mpi(
         pub_params: &RsaPublicParams,
-        d: Mpi,
-        p: Mpi,
-        q: Mpi,
-        _u: Mpi,
+        d: SecretMpi,
+        p: SecretMpi,
+        q: SecretMpi,
+        _u: SecretMpi,
     ) -> Result<Self> {
         let n = pub_params.key.n().clone().get();
         let secret_key = rsa::PrivateKey::from_components(
@@ -75,14 +75,19 @@ impl SecretKey {
     }
 
     /// Returns `d`, `p`, `q`, `u` as MPIs
-    fn to_mpi(&self) -> Result<(Mpi, Mpi, Mpi, Mpi)> {
+    fn to_mpi(&self) -> Result<(SecretMpi, SecretMpi, SecretMpi, SecretMpi)> {
         let d = self.0.d();
         let [p, q, ..] = self.0.primes() else {
             bail!("RSA private key has fewer than two primes");
         };
         let u = compute_u(p, q)?;
 
-        Ok((Mpi::from(d), Mpi::from(p), Mpi::from(q), Mpi::from(u)))
+        Ok((
+            SecretMpi::from(d),
+            SecretMpi::from(p.as_ref()),
+            SecretMpi::from(q.as_ref()),
+            SecretMpi::from(&u),
+        ))
     }
 
     /// Returns the modulus size in bytes.
@@ -313,10 +318,10 @@ mod tests {
         assert_eq!(serialized.len(), key.write_len());
 
         let mut reader = &serialized[..];
-        let d = Mpi::try_from_reader(&mut reader).expect("d");
-        let p = Mpi::try_from_reader(&mut reader).expect("p");
-        let q = Mpi::try_from_reader(&mut reader).expect("q");
-        let u = Mpi::try_from_reader(&mut reader).expect("u");
+        let d = SecretMpi::try_from_reader(&mut reader).expect("d");
+        let p = SecretMpi::try_from_reader(&mut reader).expect("p");
+        let q = SecretMpi::try_from_reader(&mut reader).expect("q");
+        let u = SecretMpi::try_from_reader(&mut reader).expect("u");
         assert!(reader.is_empty());
 
         let public = RsaPublicParams {

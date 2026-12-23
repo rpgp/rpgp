@@ -4,6 +4,7 @@ use std::{
 };
 
 use bytes::{Bytes, BytesMut};
+use zeroize::Zeroizing;
 
 use crate::types::Timestamp;
 
@@ -127,6 +128,25 @@ pub trait BufReadParsing: BufRead + Sized {
         let mut buffer = Vec::new();
         self.read_to_end(&mut buffer)?;
         Ok(Bytes::from(buffer).into())
+    }
+
+    /// Reads the rest of the data into a buffer wiped when it grows and when it is dropped.
+    fn rest_zeroizing(&mut self) -> Result<Zeroizing<Vec<u8>>> {
+        let mut out = Zeroizing::new(Vec::new());
+        loop {
+            let chunk = self.fill_buf()?;
+            let len = chunk.len();
+            if len == 0 {
+                return Ok(out);
+            }
+            if out.capacity() - out.len() < len {
+                let mut grown = Zeroizing::new(Vec::with_capacity((out.len() + len) * 2));
+                grown.extend_from_slice(&out);
+                out = grown;
+            }
+            out.extend_from_slice(chunk);
+            self.consume(len);
+        }
     }
 
     /// Drain the data in this reader, to make sure all is consumed.

@@ -68,19 +68,19 @@ ed25519-dalek = { version = "3", default-features = false, features = ["alloc", 
 elliptic-curve = { version = "0.14.3", default-features = false, features = ["alloc", "sec1"] }
 hybrid-array = "0.4.13"
 idea = "0.6.0"
-md-5 = { version = "0.11", features = ["oid"] }
+md-5 = { version = "0.11", features = ["oid", "zeroize"] }
 num_enum = { version = ">=0.5.7, < 0.8", default-features = false }
 p256 = { version = "0.14", default-features = false, features = ["ecdsa", "ecdh"] }
 p384 = { version = "0.14", default-features = false, features = ["ecdsa"] }
 p521 = { version = "0.14.1", default-features = false, features = ["ecdsa", "ecdh"] }
 k256 = { version = "0.14", default-features = false, features = ["ecdsa"] }
 rand = { version = "0.10", default-features = false }
-ripemd = { version = "0.2", features = ["oid"] }
+ripemd = { version = "0.2", features = ["oid", "zeroize"] }
 rsa = { version = "0.10", default-features = false, features = ["pkcs1v15"] }
-sha1 = { version = "0.11", features = ["oid"] }
+sha1 = { version = "0.11", features = ["oid", "zeroize"] }
 sha1-checked = { version = "=0.11.0-rc.0", features = ["zeroize"] }
-sha2 = { version = "0.11", features = ["oid"] }
-sha3 = { version = "0.12", features = ["oid"] }
+sha2 = { version = "0.11", features = ["oid", "zeroize"] }
+sha3 = { version = "0.12", features = ["oid", "zeroize"] }
 signature = "3"
 subtle = "2.6.1"
 twofish = "0.8"

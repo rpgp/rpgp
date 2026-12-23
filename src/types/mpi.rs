@@ -4,6 +4,7 @@ use byteorder::{BigEndian, WriteBytesExt};
 use bytes::{Buf, Bytes};
 use crypto_bigint::{NonZero, Odd};
 use rsa::BoxedUint;
+use zeroize::Zeroizing;
 
 use crate::{
     errors::{InvalidInputSnafu, Result},
@@ -23,14 +24,6 @@ const MAX_EXTERN_MPI_BITS: u16 = 16384;
 pub struct Mpi(#[debug("{}", hex::encode(_0))] Bytes);
 
 impl Mpi {
-    /// Wraps the given bytes as an MPI, must be normalized before
-    /// Avoid if possible.
-    ///
-    /// Only used internally to handle reversed Curve 25519 "Mpis".
-    pub(crate) fn from_raw(bytes: Bytes) -> Self {
-        Mpi(bytes)
-    }
-
     pub fn len(&self) -> usize {
         self.0.len()
     }
@@ -69,6 +62,67 @@ impl Mpi {
     /// Strips leading zeros.
     pub fn from_slice(raw: &[u8]) -> Self {
         Self(strip_leading_zeros(raw).to_vec().into())
+    }
+}
+
+/// An MPI of secret key material, wiped when dropped.
+pub(crate) struct SecretMpi(Zeroizing<Vec<u8>>);
+
+impl SecretMpi {
+    /// Represents the data in `raw` as an MPI, without its leading zeros.
+    pub(crate) fn from_slice(raw: &[u8]) -> Self {
+        Self(Zeroizing::new(strip_leading_zeros(raw).to_vec()))
+    }
+
+    /// Parses the given reader as an MPI, like [`Mpi::try_from_reader`].
+    pub(crate) fn try_from_reader<B: BufRead>(mut i: B) -> Result<Self> {
+        let len_bits = i.read_be_u16()?;
+
+        if len_bits > MAX_EXTERN_MPI_BITS {
+            return Err(InvalidInputSnafu.build());
+        }
+
+        let len_bytes = (len_bits + 7) >> 3;
+
+        let mut n = Zeroizing::new(vec![0u8; usize::from(len_bytes)]);
+        i.read_exact(&mut n)?;
+        let zeros = leading_zeros_offset(&n).unwrap_or(n.len());
+        n.drain(..zeros);
+
+        Ok(Self(n))
+    }
+
+    /// Wraps the given bytes as an MPI, without normalizing them.
+    ///
+    /// Only used to handle reversed Curve25519 "MPIs" and opaque secrets.
+    pub(crate) fn from_raw(raw: &[u8]) -> Self {
+        Self(Zeroizing::new(raw.to_vec()))
+    }
+}
+
+impl AsRef<[u8]> for SecretMpi {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl Serialize for SecretMpi {
+    fn to_writer<W: io::Write>(&self, w: &mut W) -> Result<()> {
+        w.write_u16::<BigEndian>(bit_size(&self.0) as u16)?;
+        w.write_all(&self.0)?;
+
+        Ok(())
+    }
+
+    fn write_len(&self) -> usize {
+        2 + self.0.len()
+    }
+}
+
+impl From<&BoxedUint> for SecretMpi {
+    fn from(other: &BoxedUint) -> Self {
+        let bytes = Zeroizing::new(other.to_be_bytes());
+        Self::from_slice(&bytes)
     }
 }
 
@@ -156,15 +210,25 @@ impl From<&Odd<BoxedUint>> for Mpi {
 
 impl From<&Mpi> for BoxedUint {
     fn from(other: &Mpi) -> Self {
-        let bytes = other.as_ref();
-        BoxedUint::from_be_slice(
-            bytes,
-            (bytes.len() * 8)
-                .try_into()
-                .expect("invariant violated, MPI should only be MAX_EXTERN_MPI_BITS long"),
-        )
-        .expect("invariant violated, MPI should only be MAX_EXTERN_MPI_BITS long")
+        boxed_uint_from_be_slice(other.as_ref())
     }
+}
+
+impl From<SecretMpi> for BoxedUint {
+    fn from(other: SecretMpi) -> Self {
+        boxed_uint_from_be_slice(other.as_ref())
+    }
+}
+
+/// Converts the bytes of an MPI into a `BoxedUint`.
+fn boxed_uint_from_be_slice(bytes: &[u8]) -> BoxedUint {
+    BoxedUint::from_be_slice(
+        bytes,
+        (bytes.len() * 8)
+            .try_into()
+            .expect("invariant violated, MPI should only be MAX_EXTERN_MPI_BITS long"),
+    )
+    .expect("invariant violated, MPI should only be MAX_EXTERN_MPI_BITS long")
 }
 
 impl From<Mpi> for BoxedUint {

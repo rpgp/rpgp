@@ -2,7 +2,7 @@ use elliptic_curve::Generate;
 use ml_dsa::MlDsa87;
 use rand::CryptoRng;
 use signature::{Keypair, Signer as _, Verifier};
-use zeroize::ZeroizeOnDrop;
+use zeroize::{ZeroizeOnDrop, Zeroizing};
 
 use crate::{
     crypto::{Signer, hash::HashAlgorithm},
@@ -28,7 +28,7 @@ pub struct SecretKey {
     ml_dsa_verify: Box<ml_dsa::VerifyingKey<MlDsa87>>,
     // Store the seed, as it can't be extracted from the ml_dsa keys currently
     #[debug("..")]
-    ml_dsa_seed: [u8; ML_DSA87_KEY_LEN],
+    ml_dsa_seed: Zeroizing<[u8; ML_DSA87_KEY_LEN]>,
 }
 
 impl Eq for SecretKey {}
@@ -48,9 +48,9 @@ impl SecretKey {
     /// Generate an Ed448 `SecretKey`.
     pub fn generate<R: CryptoRng + ?Sized>(rng: &mut R) -> Self {
         let ed448 = ed448_goldilocks::SigningKey::generate_from_rng(rng);
-        let mut ml_dsa_seed = [0u8; ML_DSA87_KEY_LEN];
-        rng.fill_bytes(&mut ml_dsa_seed);
-        let ml_dsa = ml_dsa::SigningKey::<MlDsa87>::from_seed(&ml_dsa_seed.into());
+        let mut ml_dsa_seed = Zeroizing::new([0u8; ML_DSA87_KEY_LEN]);
+        rng.fill_bytes(&mut *ml_dsa_seed);
+        let ml_dsa = ml_dsa::SigningKey::<MlDsa87>::from_seed(&(*ml_dsa_seed).into());
 
         SecretKey {
             ed448,
@@ -75,7 +75,7 @@ impl SecretKey {
             ed448,
             ml_dsa_verify: Box::new(keypair.verifying_key()),
             ml_dsa_sign: Box::new(keypair),
-            ml_dsa_seed: ml_dsa,
+            ml_dsa_seed: Zeroizing::new(ml_dsa),
         })
     }
 
