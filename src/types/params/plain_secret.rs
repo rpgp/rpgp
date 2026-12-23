@@ -630,7 +630,14 @@ impl PlainSecretParams {
 
                 debug!("sym_alg: {sym_alg:?}");
 
+                // An unknown algorithm has a key size of zero, which an empty session key would
+                // match.
                 let key_size = sym_alg.key_size();
+                ensure!(
+                    key_size > 0,
+                    "unsupported session key algorithm {:?}",
+                    sym_alg
+                );
                 ensure_eq!(
                     decrypted_key.len(),
                     key_size + 3,
@@ -656,6 +663,12 @@ impl PlainSecretParams {
                         decrypted_key.len()
                     );
                 };
+                // A version 2 SEIPD packet uses a cipher with a key of 128, 192 or 256 bits.
+                ensure!(
+                    matches!(key.len(), 16 | 24 | 32),
+                    "unexpected session key length ({}) for V6 ESK",
+                    key.len()
+                );
                 let key: RawSessionKey = key.into();
 
                 checksum::simple(*checksum, key.as_ref())?;
