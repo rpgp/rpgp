@@ -9,7 +9,7 @@ use crate::{
     crypto::{Signer, hash::HashAlgorithm},
     errors::{Result, unimplemented_err},
     ser::Serialize,
-    types::{DsaPublicParams, Mpi, SignatureBytes},
+    types::{DsaPublicParams, Mpi, SecretMpi, SignatureBytes},
 };
 
 /// Secret key for DSA.
@@ -62,8 +62,8 @@ impl SecretKey {
     }
 
     /// Returns the secret point `x` as MPI.
-    fn to_mpi(&self) -> Mpi {
-        Mpi::from(self.key.x())
+    fn to_mpi(&self) -> SecretMpi {
+        SecretMpi::from(self.key.x().as_ref())
     }
 
     /// Returns the secret point `x` as big endian bytes.

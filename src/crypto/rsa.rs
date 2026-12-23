@@ -21,7 +21,7 @@ use crate::{
     crypto::{Decryptor, Signer, hash::HashAlgorithm},
     errors::{Error, Result, bail, format_err, unsupported_err},
     ser::Serialize,
-    types::{Mpi, PkeskBytes, RsaPublicParams, SignatureBytes},
+    types::{Mpi, PkeskBytes, RsaPublicParams, SecretMpi, SignatureBytes},
 };
 
 /// MAX_KEY_SIZE limits rsa key size while parsing public key packets
@@ -75,14 +75,19 @@ impl SecretKey {
     }
 
     /// Returns `d`, `p`, `q`, `u` as MPIs
-    fn to_mpi(&self) -> Result<(Mpi, Mpi, Mpi, Mpi)> {
+    fn to_mpi(&self) -> Result<(SecretMpi, SecretMpi, SecretMpi, SecretMpi)> {
         let d = self.0.d();
         let [p, q, ..] = self.0.primes() else {
             bail!("RSA private key has fewer than two primes");
         };
         let u = compute_u(p, q)?;
 
-        Ok((Mpi::from(d), Mpi::from(p), Mpi::from(q), Mpi::from(u)))
+        Ok((
+            SecretMpi::from(d),
+            SecretMpi::from(p.as_ref()),
+            SecretMpi::from(q.as_ref()),
+            SecretMpi::from(&u),
+        ))
     }
 
     /// Returns the modulus size in bytes.

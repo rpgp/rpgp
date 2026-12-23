@@ -15,7 +15,7 @@ use crate::{
     errors::{Error, Result, bail, ensure, ensure_eq, unsupported_err},
     ser::Serialize,
     types::{
-        EcdhPublicParams, Mpi, PkeskBytes,
+        EcdhPublicParams, Mpi, PkeskBytes, SecretMpi,
         ecdh::{EcdhKdfType, EcdhPublicParamsCurve},
         pad_key,
     },
@@ -267,21 +267,21 @@ impl SecretKey {
         }
     }
 
-    fn to_mpi(&self) -> Mpi {
+    fn to_mpi(&self) -> SecretMpi {
         match self {
             Self::Curve25519Legacy(key) => {
                 let bytes = key.to_bytes_rev();
 
                 // create scalar and reverse to little endian
                 // https://www.rfc-editor.org/rfc/rfc9580.html#name-curve25519legacy-ecdh-secre
-                Mpi::from_raw(bytes.to_vec().into())
+                SecretMpi::from_raw(&bytes)
             }
-            Self::P256 { secret, .. } => Mpi::from_slice(&secret.to_bytes()),
-            Self::P384 { secret, .. } => Mpi::from_slice(&secret.to_bytes()),
-            Self::P521 { secret, .. } => Mpi::from_slice(&secret.to_bytes()),
-            Self::BrainpoolP256 { secret, .. } => Mpi::from_slice(&secret.to_bytes()),
-            Self::BrainpoolP384 { secret, .. } => Mpi::from_slice(&secret.to_bytes()),
-            Self::Unsupported { mpi_data, .. } => Mpi::from_raw(mpi_data.clone().into()),
+            Self::P256 { secret, .. } => SecretMpi::from_slice(&secret.to_bytes()),
+            Self::P384 { secret, .. } => SecretMpi::from_slice(&secret.to_bytes()),
+            Self::P521 { secret, .. } => SecretMpi::from_slice(&secret.to_bytes()),
+            Self::BrainpoolP256 { secret, .. } => SecretMpi::from_slice(&secret.to_bytes()),
+            Self::BrainpoolP384 { secret, .. } => SecretMpi::from_slice(&secret.to_bytes()),
+            Self::Unsupported { mpi_data, .. } => SecretMpi::from_raw(mpi_data),
         }
     }
 

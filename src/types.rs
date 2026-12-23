@@ -16,6 +16,7 @@ mod signature;
 mod timestamp;
 mod user;
 
+pub(crate) use self::mpi::SecretMpi;
 pub use self::{
     compression::CompressionAlgorithm,
     expiration_duration::ExpirationDuration,
