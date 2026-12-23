@@ -373,7 +373,8 @@ impl StringToKey {
                         _ => unimplemented_err!("S2K {:?} is not available", self),
                     }
 
-                    let hash = hasher.finalize();
+                    // `finalize` moves the hasher out of its box, and the box is freed unwiped.
+                    let hash = Zeroizing::new(hasher.finalize_reset());
                     for (byte, hashed) in chunk.iter_mut().zip(hash.iter()) {
                         *byte = *hashed;
                     }
