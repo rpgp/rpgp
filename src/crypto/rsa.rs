@@ -299,6 +299,33 @@ mod tests {
         }
     }
 
+    #[test]
+    fn secret_key_with_primes_narrower_than_their_limbs_round_trips() {
+        let mut rng = ChaCha8Rng::seed_from_u64(0);
+        let key = SecretKey::generate(&mut rng, 1032).expect("key");
+        let [p, _q, ..] = key.0.primes() else {
+            panic!("two primes");
+        };
+        assert!(p.to_be_bytes().starts_with(&[0]));
+
+        let mut serialized = Vec::new();
+        key.to_writer(&mut serialized).expect("serializes");
+        assert_eq!(serialized.len(), key.write_len());
+
+        let mut reader = &serialized[..];
+        let d = Mpi::try_from_reader(&mut reader).expect("d");
+        let p = Mpi::try_from_reader(&mut reader).expect("p");
+        let q = Mpi::try_from_reader(&mut reader).expect("q");
+        let u = Mpi::try_from_reader(&mut reader).expect("u");
+        assert!(reader.is_empty());
+
+        let public = RsaPublicParams {
+            key: key.0.to_public_key(),
+        };
+        let parsed = SecretKey::try_from_mpi(&public, d, p, q, u).expect("parses");
+        assert_eq!(parsed, key);
+    }
+
     prop_compose! {
         pub fn key_gen()(seed: u64) -> rsa::PrivateKey {
             let mut rng = rand::rngs::ChaCha8Rng::seed_from_u64(seed);
