@@ -52,7 +52,7 @@ impl MessageReader<'_> {
         ) -> io::Result<()> {
             loop {
                 match parser.next_ref() {
-                    Some(Ok(mut packet)) => {
+                    Some(Ok(packet)) => {
                         let tag = packet.packet_header().tag();
                         match tag {
                             Tag::Padding
@@ -61,9 +61,7 @@ impl MessageReader<'_> {
                             | Tag::Experimental(_) => {
                                 debug!("ignoring trailing packet: {tag:?}");
                                 // consume the trailing packet, to ensure we fully process all data
-
-                                let mut out = Vec::new();
-                                packet.read_to_end(&mut out)?;
+                                packet.skip()?;
                             }
                             _ => {
                                 return Err(io::Error::new(
