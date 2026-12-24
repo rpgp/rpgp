@@ -469,11 +469,14 @@ fn parse_v6<B: BufRead>(
     packet_header: PacketHeader,
     mut i: B,
 ) -> Result<SymKeyEncryptedSessionKey> {
+    // The count octet counts the five fields before the encrypted key: the three
+    // algorithm and length octets, the S2K specifier and the nonce.
     let count = i.read_u8()?;
-    let sym_alg = i.read_u8().map(SymmetricKeyAlgorithm::from)?;
-    let aead = i.read_u8().map(AeadAlgorithm::from)?;
-    let s2k_len = i.read_u8()?;
-    let mut s2k_data = i.read_take(s2k_len.into());
+    let mut fields = i.read_take(count.into());
+    let sym_alg = fields.read_u8().map(SymmetricKeyAlgorithm::from)?;
+    let aead = fields.read_u8().map(AeadAlgorithm::from)?;
+    let s2k_len = fields.read_u8()?;
+    let mut s2k_data = fields.read_take(s2k_len.into());
     let s2k = StringToKey::try_from_reader(&mut s2k_data)?;
     // The S2K length octet counts the specifier; bytes left in that window are refused.
     ensure!(
@@ -485,16 +488,13 @@ fn parse_v6<B: BufRead>(
     let Some(iv_size) = aead.iv_size() else {
         bail!("Unsupported AEAD mode {:?}", aead);
     };
-    // The count octet counts the five fields before the encrypted key: the three
-    // algorithm and length octets, the S2K specifier and the nonce.
-    let expected_count = 3 + usize::from(s2k_len) + iv_size;
+    let iv = fields.take_bytes(iv_size)?;
+    // Bytes left in the window mean the count octet is too large.
     ensure!(
-        usize::from(count) == expected_count,
-        "invalid v6 SKESK: field count octet {} does not match {}",
-        count,
-        expected_count
+        !fields.has_remaining()?,
+        "invalid v6 SKESK: field count octet {} exceeds the fields",
+        count
     );
-    let iv = i.take_bytes(iv_size)?;
     let aead_tag_size = aead.tag_size().unwrap_or_default();
     let esk = i.rest()?;
     if esk.len() < aead_tag_size {
@@ -797,6 +797,7 @@ mod tests {
 
     const COUNT_ERR: &str = "field count octet";
     const S2K_ERR: &str = "S2K length octet";
+    const EOF_ERR: &str = "no more data available";
 
     fn parse_err(packet: &SymKeyEncryptedSessionKey, bytes: &[u8]) -> String {
         SymKeyEncryptedSessionKey::try_from_reader(*packet.packet_header(), &mut &bytes[..])
@@ -807,11 +808,19 @@ mod tests {
     #[test]
     fn v6_rejects_wrong_count_octet() {
         let (packet, buf) = v6_fixture();
-        for bad in [0u8, 0x1B, 0x1D, 0xFF] {
+        // Too large: bytes are left in the count window after the nonce.
+        for bad in [0x1Du8, 0xFF] {
             let mut bytes = buf.clone();
             bytes[1] = bad;
             let err = parse_err(&packet, &bytes);
             assert!(err.contains(COUNT_ERR), "count octet {bad:#x}: {err}");
+        }
+        // Too small: a field read runs out of data inside the window.
+        for bad in [0u8, 0x1B] {
+            let mut bytes = buf.clone();
+            bytes[1] = bad;
+            let err = parse_err(&packet, &bytes);
+            assert!(err.contains(EOF_ERR), "count octet {bad:#x}: {err}");
         }
     }
 
@@ -852,8 +861,14 @@ mod tests {
                 }
                 let mut bytes = buf.clone();
                 bytes[1] = bad;
+                // Too large is named by the count error, too small fails inside
+                // the window; parse_err fails if either is accepted.
                 let err = parse_err(&packet, &bytes);
-                prop_assert!(err.contains(COUNT_ERR), "count octet {bad:#x}: {err}");
+                if bad > buf[1] {
+                    prop_assert!(err.contains(COUNT_ERR), "count octet {bad:#x}: {err}");
+                } else {
+                    prop_assert!(err.contains(EOF_ERR), "count octet {bad:#x}: {err}");
+                }
             }
         }
 
