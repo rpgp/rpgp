@@ -22,7 +22,7 @@ use crate::{
     crypto::{Signer, hash::HashAlgorithm},
     errors::{Result, bail, ensure, ensure_eq},
     ser::Serialize,
-    types::{Ed25519PublicParams, EddsaLegacyPublicParams, Mpi, SignatureBytes},
+    types::{Ed25519PublicParams, EddsaLegacyPublicParams, Mpi, SecretMpi, SignatureBytes},
 };
 
 const MIN_HASH_LEN_BITS: usize = 256;
@@ -150,7 +150,7 @@ impl Serialize for SecretKey {
     fn to_writer<W: std::io::Write>(&self, writer: &mut W) -> Result<()> {
         match self.mode {
             Mode::EdDSALegacy => {
-                Mpi::from_slice(&self.secret.as_bytes()[..]).to_writer(writer)?;
+                SecretMpi::from_slice(self.secret.as_bytes()).to_writer(writer)?;
             }
             Mode::Ed25519 => {
                 let x = self.as_bytes();
@@ -163,7 +163,7 @@ impl Serialize for SecretKey {
 
     fn write_len(&self) -> usize {
         match self.mode {
-            Mode::EdDSALegacy => Mpi::from_slice(self.secret.as_bytes()).write_len(),
+            Mode::EdDSALegacy => SecretMpi::from_slice(self.secret.as_bytes()).write_len(),
             Mode::Ed25519 => KEY_LEN,
         }
     }

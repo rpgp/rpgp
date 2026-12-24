@@ -7,11 +7,12 @@ use log::debug;
 use super::PacketBodyReader;
 use crate::{
     composed::{Message, MessageReader, RingResult, TheRing},
-    errors::{Error, Result, bail, ensure_eq},
+    errors::{Result, bail, ensure_eq},
     packet::{
-        OpsVersionSpecific, Packet, PacketTrait, Signature, SignatureConfig, SignatureType,
+        OpsVersionSpecific, Packet, Signature, SignatureConfig, SignatureType,
         SignatureVersionSpecific,
     },
+    types::Tag,
     util::{NormalizingHasher, fill_buffer_bytes},
 };
 
@@ -317,50 +318,55 @@ impl<'a> SignatureManyReader<'a> {
                             .count();
                         let mut one_pass_signatures = Vec::with_capacity(num_ops);
                         while one_pass_signatures.len() < num_ops {
-                            // read next packet from stream, if any
-                            let Some(res) = packet_parser.next() else {
-                                // no more packets
-                                return Err(io::Error::new(
-                                    io::ErrorKind::UnexpectedEof,
-                                    "missing signature packet",
-                                ));
-                            };
+                            match packet_parser.next_ref() {
+                                Some(Ok(mut body)) => {
+                                    let tag = body.packet_header().tag();
+                                    match tag {
+                                        Tag::Padding
+                                        | Tag::Marker
+                                        | Tag::UnassignedNonCritical(_)
+                                        | Tag::Experimental(_) => {
+                                            debug!("sipping {tag:?} packet",);
+                                            body.skip()?;
+                                        }
+                                        Tag::Signature => {
+                                            let Packet::Signature(signature) = Packet::from_reader(
+                                                body.packet_header(),
+                                                &mut body,
+                                            )
+                                            .map_err(|e| {
+                                                io::Error::new(io::ErrorKind::InvalidData, e)
+                                            })?
+                                            else {
+                                                return Err(io::Error::new(
+                                                    io::ErrorKind::InvalidData,
+                                                    "Expected Signature packet",
+                                                ));
+                                            };
 
-                            // skip marker and padding packets (and read next packet)
-                            if matches!(res, Ok(Packet::Marker(_))) {
-                                debug!("skipping marker packet");
-                                continue;
-                            }
-                            if matches!(res, Ok(Packet::Padding(_))) {
-                                debug!("skipping padding packet");
-                                continue;
-                            }
-
-                            // skip soft packet parser errors (e.g. unknown non-critical packets)
-                            // and read the next packet
-                            if let Err(Error::InvalidPacketContent { ref source }) = res {
-                                let err: &Error = source; // unbox
-                                if let Error::Unsupported { message, .. } = err {
-                                    debug!("skipping unsupported packet: {res:?} ({message})");
-                                    continue;
+                                            one_pass_signatures.push(signature);
+                                        }
+                                        tag => {
+                                            return Err(io::Error::new(
+                                                io::ErrorKind::InvalidData,
+                                                format!(
+                                                    "missing signature packet, found {tag:?} instead",
+                                                ),
+                                            ));
+                                        }
+                                    }
+                                }
+                                Some(Err(err)) => {
+                                    return Err(io::Error::new(io::ErrorKind::InvalidData, err));
+                                }
+                                None => {
+                                    // no more packets
+                                    return Err(io::Error::new(
+                                        io::ErrorKind::UnexpectedEof,
+                                        "missing signature packet",
+                                    ));
                                 }
                             }
-
-                            // bubble up any other errors
-                            let packet =
-                                res.map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-
-                            if let Packet::Signature(signature) = packet {
-                                one_pass_signatures.push(signature);
-                            } else {
-                                return Err(io::Error::new(
-                                    io::ErrorKind::UnexpectedEof,
-                                    format!(
-                                        "missing signature packet, found {:?} instead",
-                                        packet.tag()
-                                    ),
-                                ));
-                            };
                         }
 
                         // calculate final hashes

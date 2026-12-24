@@ -13,7 +13,8 @@ use crate::{
     errors::{Error, Result, bail, ensure, ensure_eq, format_err},
     packet::{
         InnerSignature, LiteralDataHeader, Packet, PacketHeader, PacketTrait, ProtectedDataConfig,
-        PublicKeyEncryptedSessionKey, Signature, SignatureType, SymKeyEncryptedSessionKey,
+        PublicKeyEncryptedSessionKey, Signature, SignatureType, SymEncryptedProtectedDataConfig,
+        SymKeyEncryptedSessionKey,
     },
     parsing_reader::BufReadParsing,
     ser::Serialize,
@@ -51,7 +52,7 @@ impl MessageReader<'_> {
         ) -> io::Result<()> {
             loop {
                 match parser.next_ref() {
-                    Some(Ok(mut packet)) => {
+                    Some(Ok(packet)) => {
                         let tag = packet.packet_header().tag();
                         match tag {
                             Tag::Padding
@@ -60,9 +61,7 @@ impl MessageReader<'_> {
                             | Tag::Experimental(_) => {
                                 debug!("ignoring trailing packet: {tag:?}");
                                 // consume the trailing packet, to ensure we fully process all data
-
-                                let mut out = Vec::new();
-                                packet.read_to_end(&mut out)?;
+                                packet.skip()?;
                             }
                             _ => {
                                 return Err(io::Error::new(
@@ -682,6 +681,19 @@ impl<'a> Edata<'a> {
         Ok(self.packet_header()?.tag())
     }
 
+    /// Returns the length of the session key of a version 2 SEIPD packet, which its cipher fixes.
+    fn seipdv2_session_key_size(&self) -> Option<usize> {
+        let Self::SymEncryptedProtectedData { reader } = self else {
+            return None;
+        };
+        match reader.config() {
+            ProtectedDataConfig::Seipd(SymEncryptedProtectedDataConfig::V2 { sym_alg, .. }) => {
+                Some(sym_alg.key_size())
+            }
+            _ => None,
+        }
+    }
+
     pub fn get_mut(&mut self) -> io::Result<&mut PacketBodyReader<MessageReader<'a>>> {
         match self {
             Self::SymEncryptedData { reader } => reader.get_mut(),
@@ -968,7 +980,8 @@ impl<'a> Message<'a> {
             } => {
                 // Lets go and find things, with which we can decrypt
                 let decrypt_options = ring.decrypt_options;
-                let (session_key, result) = ring.find_session_key(&esk, abort_early)?;
+                let (session_key, result) =
+                    ring.find_session_key(&esk, abort_early, edata.seipdv2_session_key_size())?;
                 let Some(session_key) = session_key else {
                     return Err(Error::MissingKey);
                 };
@@ -1203,6 +1216,7 @@ impl TheRing<'_> {
         mut self,
         esk: &[Esk],
         abort_early: bool,
+        seipdv2_session_key_size: Option<usize>,
     ) -> Result<(Option<PlainSessionKey>, RingResult)> {
         let mut result = RingResult {
             secret_keys: vec![InnerRingResult::Unchecked; self.secret_keys.len()],
@@ -1277,6 +1291,7 @@ impl TheRing<'_> {
                         typ,
                         &key.primary_key,
                         key.primary_key.secret_params().is_encrypted(),
+                        seipdv2_session_key_size,
                     );
 
                     *key_result = res;
@@ -1316,6 +1331,7 @@ impl TheRing<'_> {
                             typ,
                             &subkey.key,
                             subkey.secret_params().is_encrypted(),
+                            seipdv2_session_key_size,
                         );
 
                         *key_result = res;
@@ -1435,13 +1451,23 @@ impl TheRing<'_> {
     /// Attempt to decrypt `values` with `dec`.
     ///
     /// If `is_locked` is true, try each key_passwords entry (until decryption succeeds).
+    ///
+    /// A v6 session key whose length differs from `seipdv2_session_key_size` is not accepted.
     fn try_decrypt(
         &self,
         values: &PkeskBytes,
         typ: EskType,
         dec: &dyn DecryptionKey,
         is_locked: bool,
+        seipdv2_session_key_size: Option<usize>,
     ) -> (InnerRingResult, Option<PlainSessionKey>) {
+        // RSA decryption with a key that does not fit the PKESK does not fail, it returns
+        // pseudorandom data, and the checksum of a v6 PKESK accepts 1 in 65536 of those.
+        let fits = |session_key: &PlainSessionKey| match (session_key, seipdv2_session_key_size) {
+            (PlainSessionKey::V6 { key }, Some(size)) => key.as_ref().len() == size,
+            _ => true,
+        };
+
         debug!(
             "found matching key {:?}, trying to decrypt",
             dec.fingerprint()
@@ -1452,10 +1478,15 @@ impl TheRing<'_> {
             // unlock
             for pw in &self.key_passwords {
                 match dec.decrypt(pw, values, typ) {
-                    Ok(Ok(session_key)) => {
+                    Ok(Ok(session_key)) if fits(&session_key) => {
                         debug!("decrypted session key");
 
                         return (InnerRingResult::Ok, Some(session_key));
+                    }
+                    Ok(Ok(_)) => {
+                        debug!("session key does not fit the cipher of the message");
+
+                        return (InnerRingResult::Invalid, None);
                     }
                     Ok(Err(err)) => {
                         debug!("failed to decrypt session key: {:?}", err);
@@ -1474,10 +1505,14 @@ impl TheRing<'_> {
             // `dec` is not locked
             debug!("key is already unlocked");
             match dec.decrypt(&Password::empty(), values, typ) {
-                Ok(Ok(session_key)) => {
+                Ok(Ok(session_key)) if fits(&session_key) => {
                     debug!("decrypted session key");
 
                     (InnerRingResult::Ok, Some(session_key))
+                }
+                Ok(Ok(_)) => {
+                    debug!("session key does not fit the cipher of the message");
+                    (InnerRingResult::Invalid, None)
                 }
                 Ok(Err(err)) | Err(err) => {
                     debug!("failed to decrypt session key: {:?}", err);

@@ -21,7 +21,7 @@ use crate::{
     crypto::{Decryptor, Signer, hash::HashAlgorithm},
     errors::{Error, Result, bail, format_err, unsupported_err},
     ser::Serialize,
-    types::{Mpi, PkeskBytes, RsaPublicParams, SignatureBytes},
+    types::{Mpi, PkeskBytes, RsaPublicParams, SecretMpi, SignatureBytes},
 };
 
 /// MAX_KEY_SIZE limits rsa key size while parsing public key packets
@@ -54,15 +54,15 @@ impl SecretKey {
 
         let key = rsa::PrivateKey::new(rng, bit_size)?;
 
-        Ok(SecretKey(key))
+        Ok(SecretKey(order_primes(key)?))
     }
 
     pub(crate) fn try_from_mpi(
         pub_params: &RsaPublicParams,
-        d: Mpi,
-        p: Mpi,
-        q: Mpi,
-        _u: Mpi,
+        d: SecretMpi,
+        p: SecretMpi,
+        q: SecretMpi,
+        _u: SecretMpi,
     ) -> Result<Self> {
         let n = pub_params.key.n().clone().get();
         let secret_key = rsa::PrivateKey::from_components(
@@ -75,14 +75,19 @@ impl SecretKey {
     }
 
     /// Returns `d`, `p`, `q`, `u` as MPIs
-    fn to_mpi(&self) -> Result<(Mpi, Mpi, Mpi, Mpi)> {
+    fn to_mpi(&self) -> Result<(SecretMpi, SecretMpi, SecretMpi, SecretMpi)> {
         let d = self.0.d();
         let [p, q, ..] = self.0.primes() else {
             bail!("RSA private key has fewer than two primes");
         };
         let u = compute_u(p, q)?;
 
-        Ok((Mpi::from(d), Mpi::from(p), Mpi::from(q), Mpi::from(u)))
+        Ok((
+            SecretMpi::from(d),
+            SecretMpi::from(p.as_ref()),
+            SecretMpi::from(q.as_ref()),
+            SecretMpi::from(&u),
+        ))
     }
 
     /// Returns the modulus size in bytes.
@@ -102,6 +107,26 @@ impl SecretKey {
 
         Ok((d.to_vec(), p.to_vec(), q.to_vec(), u.to_vec()))
     }
+}
+
+/// Orders the primes such that `p < q`, as OpenPGP requires
+/// (RFC 9580, section 5.5.5.1). The `rsa` crate does not order them, and some
+/// implementations (e.g. GnuPG >= 2.5.19) reject a secret key with `p > q`.
+fn order_primes(key: rsa::PrivateKey) -> Result<rsa::PrivateKey> {
+    let [p, q] = key.primes() else {
+        bail!("RSA private key does not have two primes");
+    };
+    if p.as_ref() < q.as_ref() {
+        return Ok(key);
+    }
+
+    let ordered = rsa::PrivateKey::from_components(
+        key.n().clone().get(),
+        key.e().clone(),
+        key.d().clone(),
+        vec![q.clone().get(), p.clone().get()],
+    )?;
+    Ok(ordered)
 }
 
 /// Returns `u`, the inverse of `p` modulo `q`.
@@ -269,6 +294,24 @@ mod tests {
     use super::*;
     use crate::crypto::Decryptor;
 
+    /// OpenPGP requires `p < q` and `u = p^-1 mod q` (RFC 9580, section 5.5.5.1).
+    #[test]
+    fn generated_keys_have_ordered_primes() {
+        for seed in 0..16 {
+            let mut rng = ChaCha8Rng::seed_from_u64(seed);
+            let key = SecretKey::generate(&mut rng, 1024).expect("key");
+
+            let (_d, p, q, u) = key.to_mpi().expect("mpis");
+            let p: BoxedUint = p.into();
+            let q: BoxedUint = q.into();
+            assert!(p < q, "seed {seed}: p must be smaller than q");
+
+            let q = Odd::new(q).expect("odd prime");
+            let inverse = p.invert_mod(q.as_nz_ref()).expect("coprime");
+            assert_eq!(BoxedUint::from(u), inverse, "seed {seed}");
+        }
+    }
+
     /// A ciphertext whose MPI is shorter than the modulus (its leading
     /// octets were zero) decrypts like any other.
     #[test]
@@ -297,6 +340,33 @@ mod tests {
                 key.size()
             );
         }
+    }
+
+    #[test]
+    fn secret_key_with_primes_narrower_than_their_limbs_round_trips() {
+        let mut rng = ChaCha8Rng::seed_from_u64(0);
+        let key = SecretKey::generate(&mut rng, 1032).expect("key");
+        let [p, _q, ..] = key.0.primes() else {
+            panic!("two primes");
+        };
+        assert!(p.to_be_bytes().starts_with(&[0]));
+
+        let mut serialized = Vec::new();
+        key.to_writer(&mut serialized).expect("serializes");
+        assert_eq!(serialized.len(), key.write_len());
+
+        let mut reader = &serialized[..];
+        let d = SecretMpi::try_from_reader(&mut reader).expect("d");
+        let p = SecretMpi::try_from_reader(&mut reader).expect("p");
+        let q = SecretMpi::try_from_reader(&mut reader).expect("q");
+        let u = SecretMpi::try_from_reader(&mut reader).expect("u");
+        assert!(reader.is_empty());
+
+        let public = RsaPublicParams {
+            key: key.0.to_public_key(),
+        };
+        let parsed = SecretKey::try_from_mpi(&public, d, p, q, u).expect("parses");
+        assert_eq!(parsed, key);
     }
 
     prop_compose! {

@@ -12,7 +12,7 @@ use crate::{
     crypto::{Signer, ecc_curve::ECCCurve, hash::HashAlgorithm},
     errors::{Error, Result, bail, ensure, unsupported_err},
     ser::Serialize,
-    types::{EcdsaPublicParams, Mpi, SignatureBytes},
+    types::{EcdsaPublicParams, Mpi, SecretMpi, SignatureBytes},
 };
 
 #[derive(Clone, PartialEq, Eq, ZeroizeOnDrop, derive_more::Debug)]
@@ -121,7 +121,7 @@ impl SecretKey {
         }
     }
 
-    pub(crate) fn try_from_mpi(pub_params: &EcdsaPublicParams, d: Mpi) -> Result<Self> {
+    pub(crate) fn try_from_mpi(pub_params: &EcdsaPublicParams, d: SecretMpi) -> Result<Self> {
         match pub_params {
             EcdsaPublicParams::P256 { .. } => {
                 let secret = p256::SecretKey::from_slice(d.as_ref())?;
@@ -187,15 +187,15 @@ impl SecretKey {
         }
     }
 
-    fn to_mpi(&self) -> Mpi {
+    fn to_mpi(&self) -> SecretMpi {
         match self {
-            Self::P256(k) => Mpi::from_slice(k.to_bytes().as_ref()),
-            Self::P384(k) => Mpi::from_slice(k.to_bytes().as_ref()),
-            Self::P521(k) => Mpi::from_slice(k.to_bytes().as_ref()),
-            Self::Secp256k1(k) => Mpi::from_slice(k.to_bytes().as_ref()),
-            Self::BrainpoolP256(k) => Mpi::from_slice(k.to_bytes().as_ref()),
-            Self::BrainpoolP384(k) => Mpi::from_slice(k.to_bytes().as_ref()),
-            Self::Unsupported { mpi_data, .. } => Mpi::from_slice(mpi_data),
+            Self::P256(k) => SecretMpi::from_slice(k.to_bytes().as_ref()),
+            Self::P384(k) => SecretMpi::from_slice(k.to_bytes().as_ref()),
+            Self::P521(k) => SecretMpi::from_slice(k.to_bytes().as_ref()),
+            Self::Secp256k1(k) => SecretMpi::from_slice(k.to_bytes().as_ref()),
+            Self::BrainpoolP256(k) => SecretMpi::from_slice(k.to_bytes().as_ref()),
+            Self::BrainpoolP384(k) => SecretMpi::from_slice(k.to_bytes().as_ref()),
+            Self::Unsupported { mpi_data, .. } => SecretMpi::from_slice(mpi_data),
         }
     }
 
