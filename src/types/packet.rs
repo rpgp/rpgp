@@ -197,6 +197,8 @@ impl UnassignedNonCriticalTag {
     /// Creates a new tag, returning `None` if it is not a valid `UnassignedNonCritical` tag.
     pub fn new(value: u8) -> Option<Self> {
         match value {
+            // TODO: once draft-ietf-openpgp-persistent-symmetric-keys is published,
+            //       then 40 is not unassigned anymore, independent of the enabled features
             #[cfg(not(feature = "draft-ietf-openpgp-persistent-symmetric-keys-03"))]
             40 => Some(Self(value)),
 
@@ -318,6 +320,8 @@ impl From<u8> for Tag {
             21 => Self::Padding,
             22..=39 => Self::UnassignedCritical(UnassignedCriticalTag(value)),
 
+            // TODO: once draft-ietf-openpgp-persistent-symmetric-keys is published,
+            //       then 40 is always `PersistentSymmetricKey`, independent of the enabled features
             #[cfg(feature = "draft-ietf-openpgp-persistent-symmetric-keys-03")]
             40 => Self::PersistentSymmetricKey,
             #[cfg(not(feature = "draft-ietf-openpgp-persistent-symmetric-keys-03"))]
