@@ -108,8 +108,10 @@ impl AsRef<[u8]> for SecretMpi {
 
 impl Serialize for SecretMpi {
     fn to_writer<W: io::Write>(&self, w: &mut W) -> Result<()> {
-        w.write_u16::<BigEndian>(bit_size(&self.0) as u16)?;
-        w.write_all(&self.0)?;
+        let vec = &self.0;
+        let size = bit_size(vec);
+        w.write_u16::<BigEndian>(size as u16)?;
+        w.write_all(vec)?;
 
         Ok(())
     }
