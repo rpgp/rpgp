@@ -45,11 +45,11 @@ see the "rpgpie" results in the [OpenPGP interoperability test suite](https://te
   - [x] ECDSA
   - [x] EdDSA
 - [ ] Supported Elliptic Curves
-  - [X] NIST P256
-  - [X] NIST P384
-  - [X] NIST P521
-  - [ ] brainpoolP256r1
-  - [ ] brainpoolP384r1
+  - [x] NIST P256
+  - [x] NIST P384
+  - [x] NIST P521
+  - [x] brainpoolP256r1
+  - [x] brainpoolP384r1
   - [ ] brainpoolP512r1
   - [x] Curve 25519
   - [x] Ed448
