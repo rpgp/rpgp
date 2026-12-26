@@ -1,5 +1,7 @@
 use std::cmp::PartialEq;
 
+use cx448::x448::{PublicKey, StaticSecret};
+use elliptic_curve::Generate;
 use log::debug;
 use ml_kem::{
     FromSeed, MlKem1024,
@@ -7,7 +9,6 @@ use ml_kem::{
 };
 use rand::CryptoRng;
 use sha3::{Digest, Sha3_256};
-use x448::{PublicKey, StaticSecret};
 use zeroize::{ZeroizeOnDrop, Zeroizing};
 
 use crate::{
@@ -69,7 +70,7 @@ impl Serialize for SecretKey {
 impl SecretKey {
     /// Generate a `SecretKey`.
     pub fn generate<R: CryptoRng + ?Sized>(rng: &mut R) -> Self {
-        let x448 = StaticSecret::random_from_rng(rng);
+        let x448 = StaticSecret::generate_from_rng(rng);
 
         let mut seed = ml_kem::Seed::default();
 
@@ -249,7 +250,7 @@ fn x448_kem_encaps<R: CryptoRng + ?Sized>(
     public_key: &PublicKey,
 ) -> (PublicKey, [u8; 56]) {
     // Generate an ephemeral key pair {v, V} via V = X448(v,U(P)) where v is a randomly generated octet string with a length of 56 octets
-    let our_secret = StaticSecret::random_from_rng(rng);
+    let our_secret = StaticSecret::generate_from_rng(rng);
 
     // Compute the shared coordinate X = X448(v, R) where R is the recipient's public key ecdhPublicKey
     let shared_secret = our_secret.diffie_hellman(public_key);

@@ -21,7 +21,7 @@ pub struct SecretKey {
     /// The secret point.
     #[debug("..")]
     #[cfg_attr(test, proptest(strategy = "tests::key_gen()"))]
-    secret: ed448_goldilocks::SigningKey,
+    secret: cx448::SigningKey,
 }
 
 impl From<&SecretKey> for Ed448PublicParams {
@@ -35,14 +35,13 @@ impl From<&SecretKey> for Ed448PublicParams {
 impl SecretKey {
     /// Generate an Ed448 `SecretKey`.
     pub fn generate<R: CryptoRng + ?Sized>(rng: &mut R) -> Self {
-        let secret = ed448_goldilocks::SigningKey::generate_from_rng(rng);
+        let secret = cx448::SigningKey::generate_from_rng(rng);
 
         SecretKey { secret }
     }
 
     pub fn try_from_bytes(raw: [u8; KEY_LEN]) -> Result<Self> {
-        let secret =
-            ed448_goldilocks::SigningKey::from(ed448_goldilocks::EdwardsScalarBytes::from(raw));
+        let secret = cx448::SigningKey::from(raw);
         Ok(Self { secret })
     }
 
@@ -90,7 +89,7 @@ impl Serialize for SecretKey {
 
 /// Verify an EdDSA signature.
 pub fn verify(
-    key: &ed448_goldilocks::VerifyingKey,
+    key: &cx448::VerifyingKey,
     hash: HashAlgorithm,
     hashed: &[u8],
     sig_bytes: &[u8],
@@ -106,9 +105,9 @@ pub fn verify(
     let sig_bytes = sig_bytes
         .try_into()
         .map_err(|_| format_err!("invalid signature length"))?;
-    let sig = ed448_goldilocks::Signature::from_bytes(&sig_bytes);
+    let sig = cx448::Signature::from_bytes(&sig_bytes);
 
-    Ok(key.verify_raw(&sig, hashed)?)
+    Ok(key.verify_raw(hashed, &sig)?)
 }
 
 #[cfg(test)]
@@ -116,8 +115,8 @@ mod tests {
     use proptest::prelude::*;
 
     prop_compose! {
-         pub fn key_gen()(bytes: [u8; 57]) -> ed448_goldilocks::SigningKey {
-            ed448_goldilocks::SigningKey::from(ed448_goldilocks::EdwardsScalarBytes::try_from(&bytes[..]).expect("invariant violation"))
+         pub fn key_gen()(bytes: [u8; 57]) -> cx448::SigningKey {
+            cx448::SigningKey::from(bytes)
         }
     }
 }

@@ -21,7 +21,7 @@ pub const ML_DSA87_KEY_LEN: usize = 32;
 pub struct SecretKey {
     /// The secret point.
     #[debug("..")]
-    ed448: ed448_goldilocks::SigningKey,
+    ed448: cx448::SigningKey,
     #[debug("..")]
     ml_dsa_sign: Box<ml_dsa::SigningKey<MlDsa87>>,
     #[debug("{}", hex::encode(ml_dsa_verify.encode()))]
@@ -47,7 +47,7 @@ impl From<&SecretKey> for MlDsa87Ed448PublicParams {
 impl SecretKey {
     /// Generate an Ed448 `SecretKey`.
     pub fn generate<R: CryptoRng + ?Sized>(rng: &mut R) -> Self {
-        let ed448 = ed448_goldilocks::SigningKey::generate_from_rng(rng);
+        let ed448 = cx448::SigningKey::generate_from_rng(rng);
         let mut ml_dsa_seed = Zeroizing::new([0u8; ML_DSA87_KEY_LEN]);
         rng.fill_bytes(&mut *ml_dsa_seed);
         let ml_dsa = ml_dsa::SigningKey::<MlDsa87>::from_seed(&(*ml_dsa_seed).into());
@@ -65,9 +65,7 @@ impl SecretKey {
         ed448: [u8; ED448_KEY_LEN],
         ml_dsa: [u8; ML_DSA87_KEY_LEN],
     ) -> Result<Self> {
-        let ed448 = ed448_goldilocks::SigningKey::from(
-            ed448_goldilocks::SecretKey::try_from(&ed448[..]).expect("invariant violation"),
-        );
+        let ed448 = cx448::SigningKey::from(ed448);
         // use the seed format
         let keypair = ml_dsa::SigningKey::<MlDsa87>::from_seed(&ml_dsa.into());
 
@@ -123,7 +121,7 @@ impl Signer for SecretKey {
 
 /// Verify an EdDSA signature.
 pub fn verify(
-    ed_key: &ed448_goldilocks::VerifyingKey,
+    ed_key: &cx448::VerifyingKey,
     ml_dsa_key: &ml_dsa::VerifyingKey<MlDsa87>,
     hash: HashAlgorithm,
     hashed: &[u8],
@@ -143,7 +141,7 @@ pub fn verify(
     let Some((ed_bytes, ml_bytes)) = sig_bytes.split_at_checked(114) else {
         bail!("invalid signature length");
     };
-    let ed_sig = ed448_goldilocks::Signature::try_from(ed_bytes)?;
+    let ed_sig = cx448::Signature::try_from(ed_bytes)?;
     ed_key.verify(hashed, &ed_sig)?;
 
     let ml_sig = ml_bytes.try_into()?;

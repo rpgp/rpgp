@@ -14,7 +14,7 @@ const X448_PUB_KEY_LENGTH: usize = 56;
 #[derive(derive_more::Debug, PartialEq, Clone)]
 pub struct MlKem1024X448PublicParams {
     #[debug("{}", hex::encode(x448_key.as_bytes()))]
-    pub x448_key: x448::PublicKey,
+    pub x448_key: cx448::x448::PublicKey,
     #[debug("{}", hex::encode(ml_kem_key.to_bytes()))]
     pub ml_kem_key: Box<EncapsulationKey<MlKem1024>>,
 }
@@ -30,7 +30,7 @@ impl MlKem1024X448PublicParams {
             .map_err(|_| format_err!("invalid x448 public key"))?;
 
         Ok(Self {
-            x448_key: x448::PublicKey::from_bytes(&x448_public_raw)
+            x448_key: cx448::x448::PublicKey::from_bytes(&x448_public_raw)
                 .ok_or_else(|| format_err!("invalid x448 public key"))?,
             ml_kem_key: Box::new(ml_kem_key),
         })
@@ -66,7 +66,7 @@ mod tests {
             fn from_seed(seed: u64) -> MlKem1024X448PublicParams {
                 let mut rng = rand::rngs::ChaCha8Rng::seed_from_u64(seed);
 
-                let x = x448::EphemeralSecret::generate_from_rng(&mut rng);
+                let x = cx448::x448::EphemeralSecret::generate_from_rng(&mut rng);
                 let (_, ml) = MlKem1024::generate_keypair_from_rng(&mut rng);
 
                 MlKem1024X448PublicParams {

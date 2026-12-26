@@ -1,3 +1,4 @@
+use elliptic_curve::Generate;
 use hkdf::HkdfExtract;
 use log::debug;
 use rand::CryptoRng;
@@ -17,7 +18,7 @@ pub const KEY_LEN: usize = 56;
 #[derive(Clone, derive_more::Debug, Zeroize, ZeroizeOnDrop)]
 pub struct SecretKey {
     #[debug("..")]
-    secret: x448::StaticSecret,
+    secret: cx448::x448::StaticSecret,
 }
 
 impl PartialEq for SecretKey {
@@ -31,7 +32,7 @@ impl Eq for SecretKey {}
 impl From<&SecretKey> for X448PublicParams {
     fn from(value: &SecretKey) -> Self {
         let secret = &value.secret;
-        let public = x448::PublicKey::from(secret);
+        let public = cx448::x448::PublicKey::from(secret);
         X448PublicParams { key: public }
     }
 }
@@ -39,13 +40,13 @@ impl From<&SecretKey> for X448PublicParams {
 impl SecretKey {
     /// Generate an X448 `SecretKey`.
     pub fn generate<R: CryptoRng + ?Sized>(rng: &mut R) -> Self {
-        let secret = x448::StaticSecret::random_from_rng(rng);
+        let secret = cx448::x448::StaticSecret::generate_from_rng(rng);
 
         SecretKey { secret }
     }
 
     pub fn try_from_bytes(secret: [u8; KEY_LEN]) -> Result<Self> {
-        let secret = x448::StaticSecret::from(secret);
+        let secret = cx448::x448::StaticSecret::from(secret);
 
         Ok(Self { secret })
     }
@@ -72,7 +73,7 @@ pub struct EncryptionFields<'a> {
     pub ephemeral_public_point: [u8; 56],
 
     /// Recipient public key (56 bytes)
-    pub recipient_public: &'a x448::PublicKey,
+    pub recipient_public: &'a cx448::x448::PublicKey,
 
     /// Encrypted and wrapped session key
     pub encrypted_session_key: &'a [u8],
@@ -86,7 +87,8 @@ impl Decryptor for SecretKey {
 
         let shared_secret = {
             // create montgomery point
-            let Some(their_public) = x448::PublicKey::from_bytes(&data.ephemeral_public_point)
+            let Some(their_public) =
+                cx448::x448::PublicKey::from_bytes(&data.ephemeral_public_point)
             else {
                 bail!("x448: invalid public key");
             };
@@ -182,12 +184,12 @@ pub fn encrypt<R: CryptoRng + ?Sized>(
 
         let mut ephemeral_secret_key_bytes = Zeroizing::new([0u8; 56]);
         rng.fill_bytes(&mut *ephemeral_secret_key_bytes);
-        let our_secret = x448::StaticSecret::from(*ephemeral_secret_key_bytes);
+        let our_secret = cx448::x448::StaticSecret::from(*ephemeral_secret_key_bytes);
 
         let shared_secret = our_secret.diffie_hellman(their_public);
 
         // Encode public point
-        let ephemeral_public = x448::PublicKey::from(&our_secret);
+        let ephemeral_public = cx448::x448::PublicKey::from(&our_secret);
 
         (ephemeral_public, shared_secret)
     };
