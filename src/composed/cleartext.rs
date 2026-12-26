@@ -250,10 +250,16 @@ where {
         writer.write_all(b"\n")?;
 
         // Hashes
+        // See <https://www.rfc-editor.org/info/rfc9580/#name-hash-armor-header>.
         //
-        // "[...] a comma-separated list of hash algorithms used [...]"
-        // <https://www.rfc-editor.org/info/rfc9580/#name-hash-armor-header>
-        if !self.hashes.is_empty() {
+        // - "[...] a comma-separated list of hash algorithms used [...]"
+        // - "[...] SHOULD NOT be emitted unless [...] message contains a version 4 signature [...]"
+        if !self.hashes.is_empty()
+            && self
+                .signatures
+                .iter()
+                .any(|sig| u8::from(sig.version()) < 6)
+        {
             writer.write_all(b"Hash: ")?;
             writer.write_all(
                 self.hashes
