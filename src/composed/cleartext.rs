@@ -35,7 +35,7 @@ pub struct CleartextSignedMessage {
     csf_encoded_text: String,
 
     /// Hash algorithms that are used in the signature(s) in this message
-    hashes: Vec<HashAlgorithm>,
+    hashes: HashSet<HashAlgorithm>,
 
     /// The actual signature(s).
     signatures: Vec<Signature>,
@@ -57,7 +57,7 @@ where {
 
         Ok(Self {
             csf_encoded_text: dash_escape(text),
-            hashes: vec![hash],
+            hashes: [hash].into(),
             signatures: vec![signature],
         })
     }
@@ -233,7 +233,7 @@ where {
         Ok((
             Self {
                 csf_encoded_text,
-                hashes,
+                hashes: hashes.into_iter().collect(),
                 signatures,
             },
             headers,
@@ -250,9 +250,19 @@ where {
         writer.write_all(b"\n")?;
 
         // Hashes
-        for hash in &self.hashes {
+        //
+        // "[...] a comma-separated list of hash algorithms used [...]"
+        // <https://www.rfc-editor.org/info/rfc9580/#name-hash-armor-header>
+        if !self.hashes.is_empty() {
             writer.write_all(b"Hash: ")?;
-            writer.write_all(hash.to_string().as_bytes())?;
+            writer.write_all(
+                self.hashes
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+                    .as_bytes(),
+            )?;
             writer.write_all(b"\n")?;
         }
         writer.write_all(b"\n")?;
