@@ -356,10 +356,10 @@ mod tests {
         assert_eq!(serialized.len(), key.write_len());
 
         let mut reader = &serialized[..];
-        let d = SecretMpi::try_from_reader(&mut reader).expect("d");
-        let p = SecretMpi::try_from_reader(&mut reader).expect("p");
-        let q = SecretMpi::try_from_reader(&mut reader).expect("q");
-        let u = SecretMpi::try_from_reader(&mut reader).expect("u");
+        let d = SecretMpi::try_from_reader_strict(&mut reader).expect("d");
+        let p = SecretMpi::try_from_reader_strict(&mut reader).expect("p");
+        let q = SecretMpi::try_from_reader_strict(&mut reader).expect("q");
+        let u = SecretMpi::try_from_reader_strict(&mut reader).expect("u");
         assert!(reader.is_empty());
 
         let public = RsaPublicParams {

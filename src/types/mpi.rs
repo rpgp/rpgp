@@ -7,7 +7,7 @@ use rsa::BoxedUint;
 use zeroize::Zeroizing;
 
 use crate::{
-    errors::{InvalidInputSnafu, Result},
+    errors::{Error, InvalidInputSnafu, Result},
     parsing_reader::BufReadParsing,
     ser::Serialize,
 };
@@ -35,7 +35,22 @@ impl Mpi {
     /// Parses the given reader as an MPI.
     ///
     /// The buffer is expected to be length-prefixed.
+    ///
+    /// Rejects length prefixes that don't match the value exactly, must be used for v6+ packets.
+    pub fn try_from_reader_strict<B: BufRead>(mut i: B) -> Result<Self> {
+        Self::try_from_reader_internal(&mut i, true)
+    }
+
+    /// Parses the given reader as an MPI.
+    ///
+    /// The buffer is expected to be length-prefixed.
+    ///
+    /// Handles the length-prefix leniently, only intended for pre-v6 packets.
     pub fn try_from_reader<B: BufRead>(mut i: B) -> Result<Self> {
+        Self::try_from_reader_internal(&mut i, false)
+    }
+
+    fn try_from_reader_internal<B: BufRead>(mut i: B, strict: bool) -> Result<Self> {
         let len_bits = i.read_be_u16()?;
 
         if len_bits > MAX_EXTERN_MPI_BITS {
@@ -52,6 +67,10 @@ impl Mpi {
             }
             None => Bytes::new(),
         };
+
+        if strict && bit_size(n_stripped.as_ref()) != len_bits as usize {
+            return Err(Error::MalformedMPI);
+        }
 
         Ok(Mpi(n_stripped))
     }
@@ -74,8 +93,17 @@ impl SecretMpi {
         Self(Zeroizing::new(strip_leading_zeros(raw).to_vec()))
     }
 
+    /// Parses the given reader as an MPI, like [`Mpi::try_from_reader_strict`].
+    pub(crate) fn try_from_reader_strict<B: BufRead>(i: B) -> Result<Self> {
+        Self::try_from_reader_internal(i, true)
+    }
+
     /// Parses the given reader as an MPI, like [`Mpi::try_from_reader`].
-    pub(crate) fn try_from_reader<B: BufRead>(mut i: B) -> Result<Self> {
+    pub(crate) fn try_from_reader<B: BufRead>(i: B) -> Result<Self> {
+        Self::try_from_reader_internal(i, false)
+    }
+
+    fn try_from_reader_internal<B: BufRead>(mut i: B, strict: bool) -> Result<Self> {
         let len_bits = i.read_be_u16()?;
 
         if len_bits > MAX_EXTERN_MPI_BITS {
@@ -88,6 +116,10 @@ impl SecretMpi {
         i.read_exact(&mut n)?;
         let zeros = leading_zeros_offset(&n).unwrap_or(n.len());
         n.drain(..zeros);
+
+        if strict && bit_size(n.as_ref()) != len_bits as usize {
+            return Err(Error::MalformedMPI);
+        }
 
         Ok(Self(n))
     }
@@ -305,7 +337,7 @@ mod tests {
     fn test_mpi() {
         // Decode the number `511` (`0x1FF` in hex).
         assert_eq!(
-            Mpi::try_from_reader(&mut &[0x00, 0x09, 0x01, 0xFF][..]).unwrap(),
+            Mpi::try_from_reader(&mut &[0x00, 0x09, 0x01, 0xFF][..],).unwrap(),
             Mpi::from_slice(&[0x01, 0xFF][..])
         );
 
@@ -315,7 +347,7 @@ mod tests {
                 &mut &[
                     0x01, 0, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                     0, 0, 0, 0, 0, 0, 0, 0, 0, 0x07
-                ][..]
+                ][..],
             )
             .unwrap(),
             Mpi::from_slice(

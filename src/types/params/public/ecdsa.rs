@@ -14,7 +14,7 @@ use crate::{
     errors::{Result, format_err, unsupported_err},
     parsing_reader::BufReadParsing,
     ser::Serialize,
-    types::Mpi,
+    types::{KeyVersion, Mpi},
 };
 
 /// Raw ECDSA public key material
@@ -83,7 +83,7 @@ impl EcdsaPublicParams {
         FieldBytesSize<C>: ModulusSize,
         AffinePoint<C>: FromSec1Point<C> + ToSec1Point<C>,
     {
-        let p = Mpi::try_from_reader(&mut i)?;
+        let p = Mpi::try_from_reader_strict(&mut i)?;
 
         let tag = p.as_ref().first();
         if tag != Some(&0x04) {
@@ -99,7 +99,17 @@ impl EcdsaPublicParams {
     }
 
     /// Ref: <https://www.rfc-editor.org/rfc/rfc9580.html#name-algorithm-specific-part-for-ec>
-    pub fn try_from_reader<B: BufRead>(mut i: B, len: Option<usize>) -> Result<Self> {
+    pub fn try_from_reader<B: BufRead>(
+        mut i: B,
+        len: Option<usize>,
+        version: KeyVersion,
+    ) -> Result<Self> {
+        let read_mpi: fn(&mut B) -> Result<Mpi> = if version < KeyVersion::V6 {
+            |i| Mpi::try_from_reader(i)
+        } else {
+            |i| Mpi::try_from_reader_strict(i)
+        };
+
         // a one-octet size of the following field
         let curve_len = i.read_u8()?;
         // octets representing a curve OID
@@ -136,7 +146,7 @@ impl EcdsaPublicParams {
                     i.take_bytes(pub_len)?.freeze()
                 } else {
                     // Read as Mpi, not to consume the secret parameters in secret key packets
-                    let p = Mpi::try_from_reader(&mut i)?;
+                    let p = read_mpi(&mut i)?;
                     Bytes::from(p.to_bytes()?)
                 };
                 Ok(EcdsaPublicParams::Unsupported { curve, opaque })
@@ -314,7 +324,7 @@ mod tests {
         fn params_roundtrip(params: EcdsaPublicParams) {
             let mut buf = Vec::new();
             params.to_writer(&mut buf)?;
-            let new_params = EcdsaPublicParams::try_from_reader(&mut &buf[..], None)?;
+            let new_params = EcdsaPublicParams::try_from_reader(&mut &buf[..], None, KeyVersion::V4)?;
             prop_assert_eq!(params, new_params);
         }
     }

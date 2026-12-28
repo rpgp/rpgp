@@ -1104,7 +1104,9 @@ impl Signature {
 }
 
 /// The version of a [`Signature`] packet
-#[derive(derive_more::Debug, PartialEq, Eq, Clone, Copy, FromPrimitive, IntoPrimitive)]
+#[derive(
+    derive_more::Debug, PartialEq, PartialOrd, Eq, Clone, Copy, FromPrimitive, IntoPrimitive,
+)]
 #[repr(u8)]
 pub enum SignatureVersion {
     /// Deprecated
