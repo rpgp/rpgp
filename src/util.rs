@@ -128,13 +128,13 @@ impl<A: hash::Hasher, B: io::Write> io::Write for TeeWriter<'_, A, B> {
 #[derive(derive_more::Debug)]
 pub struct NormalizingHasher {
     #[debug("hasher")]
-    hasher: Box<dyn DynDigest + Send>,
+    hasher: Box<dyn DynDigest>,
     text_mode: bool,
     last_was_cr: bool,
 }
 
 impl NormalizingHasher {
-    pub(crate) fn new(hasher: Box<dyn DynDigest + Send>, text_mode: bool) -> Self {
+    pub(crate) fn new(hasher: Box<dyn DynDigest>, text_mode: bool) -> Self {
         Self {
             hasher,
             text_mode,
@@ -142,7 +142,7 @@ impl NormalizingHasher {
         }
     }
 
-    pub(crate) fn done(self) -> Box<dyn DynDigest + Send> {
+    pub(crate) fn done(self) -> Box<dyn DynDigest> {
         self.hasher
     }
 

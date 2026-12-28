@@ -124,7 +124,7 @@ impl HashAlgorithm {
 }
 
 /// Temporary wrapper around `Box<dyn DynDigest>` to implement `io::Write`.
-pub(crate) struct WriteHasher<'a>(pub(crate) &'a mut Box<dyn DynDigest + Send>);
+pub(crate) struct WriteHasher<'a>(pub(crate) &'a mut Box<dyn DynDigest>);
 
 impl std::io::Write for WriteHasher<'_> {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
@@ -148,7 +148,7 @@ pub enum Error {
 
 impl HashAlgorithm {
     /// Create a new hasher.
-    pub fn new_hasher(self) -> Result<Box<dyn DynDigest + Send>, Error> {
+    pub fn new_hasher(self) -> Result<Box<dyn DynDigest>, Error> {
         match self {
             HashAlgorithm::Md5 => Ok(Box::<Md5>::default()),
             HashAlgorithm::Sha1 => Ok(Box::<Sha1>::default()),

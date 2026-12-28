@@ -25,9 +25,9 @@ use crate::{
     util::impl_try_from_into,
 };
 
-pub trait DebugBufRead: BufRead + std::fmt::Debug + Send {}
+pub trait DebugBufRead: BufRead + std::fmt::Debug {}
 
-impl<T: BufRead + std::fmt::Debug + Send> DebugBufRead for T {}
+impl<T: BufRead + std::fmt::Debug> DebugBufRead for T {}
 
 /// The inner reader type in a nested message
 #[derive(Debug)]
@@ -1591,15 +1591,6 @@ mod tests {
         },
         types::{CompressionAlgorithm, StringToKey},
     };
-
-    fn is_send<T: Send>() {}
-
-    #[test]
-    fn test_message_send() {
-        is_send::<&[u8]>();
-        is_send::<MessageReader<'_>>();
-        is_send::<Message<'_>>();
-    }
 
     #[test]
     fn test_compression_zlib() {

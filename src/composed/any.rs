@@ -30,9 +30,7 @@ pub enum Any<'a> {
 
 impl<'a> Any<'a> {
     /// Parse armored ascii data.
-    pub fn from_armor<R: std::fmt::Debug + Read + 'a + Send>(
-        bytes: R,
-    ) -> Result<(Self, armor::Headers)> {
+    pub fn from_armor<R: std::fmt::Debug + Read + 'a>(bytes: R) -> Result<(Self, armor::Headers)> {
         Self::from_armor_buf(BufReader::new(bytes))
     }
 
@@ -42,14 +40,14 @@ impl<'a> Any<'a> {
     }
 
     /// Parse armored ascii data.
-    pub fn from_armor_buf<R: BufRead + std::fmt::Debug + 'a + Send>(
+    pub fn from_armor_buf<R: BufRead + std::fmt::Debug + 'a>(
         input: R,
     ) -> Result<(Self, armor::Headers)> {
         Self::from_armor_buf_with_options(input, DearmorOptions::default())
     }
 
     /// Parse armored ascii data, with explicit options for dearmoring.
-    pub fn from_armor_buf_with_options<R: BufRead + std::fmt::Debug + 'a + Send>(
+    pub fn from_armor_buf_with_options<R: BufRead + std::fmt::Debug + 'a>(
         input: R,
         opt: DearmorOptions,
     ) -> Result<(Self, armor::Headers)> {

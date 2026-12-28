@@ -534,7 +534,7 @@ impl Read for SignatureManyReader<'_> {
 }
 
 fn finalize_hash(
-    mut hasher: Box<dyn DynDigest + Send>,
+    mut hasher: Box<dyn DynDigest>,
     config: &SignatureConfig,
 ) -> io::Result<Box<[u8]>> {
     debug!("calculating final hash");
