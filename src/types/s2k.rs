@@ -353,22 +353,23 @@ impl StringToKey {
                                 count = data_size;
                             }
 
-                            while count > data_size {
-                                hasher.update(salt);
-                                hasher.update(passphrase);
-                                count -= data_size;
-                            }
+                            // The input is `salt || passphrase`, repeated and cut at `count`
+                            // bytes, up to 62 MiB. Hand it to the hasher in blocks of whole
+                            // repetitions: a call for each salt and each passphrase costs more
+                            // than hashing them.
+                            let mut unit = Zeroizing::new(Vec::with_capacity(data_size));
+                            unit.extend_from_slice(salt);
+                            unit.extend_from_slice(passphrase);
+                            let block = Zeroizing::new(unit.repeat((8192 / data_size).max(1)));
 
-                            if let Some(head) = salt.get(..count) {
-                                hasher.update(head);
-                            } else {
-                                hasher.update(salt);
-                                count -= salt.len();
-                                let Some(head) = passphrase.get(..count) else {
-                                    bail!("S2K count exceeds the salted passphrase");
-                                };
-                                hasher.update(head);
+                            while count > block.len() {
+                                hasher.update(&block);
+                                count -= block.len();
                             }
+                            let Some(head) = block.get(..count) else {
+                                bail!("S2K count exceeds the salted passphrase");
+                            };
+                            hasher.update(head);
                         }
                         _ => unimplemented_err!("S2K {:?} is not available", self),
                     }
@@ -810,6 +811,87 @@ mod tests {
             s2k.to_writer(&mut buf).unwrap();
             let new_s2k = StringToKey::try_from_reader(&mut &buf[..]).unwrap();
             assert_eq!(s2k, new_s2k);
+        }
+    }
+
+    /// RFC 9580 section 3.7.1.3 word for word: one salt and one passphrase at a time.
+    fn reference_iterated(
+        hash_alg: HashAlgorithm,
+        salt: &[u8],
+        passphrase: &[u8],
+        coded: u8,
+        key_size: usize,
+    ) -> Vec<u8> {
+        let digest_size = hash_alg.digest_size().unwrap();
+        let rounds = key_size.div_ceil(digest_size);
+        let mut key = vec![0u8; key_size];
+        for round in 0..rounds {
+            let mut hasher = hash_alg.new_hasher().unwrap();
+            hasher.update(&vec![0u8; round]);
+            let data_size = salt.len() + passphrase.len();
+            let mut count =
+                ((16u32 + u32::from(coded & 15)) << (u32::from(coded >> 4) + EXPBIAS)) as usize;
+            if count < data_size {
+                count = data_size;
+            }
+            while count > data_size {
+                hasher.update(salt);
+                hasher.update(passphrase);
+                count -= data_size;
+            }
+            if count < salt.len() {
+                hasher.update(&salt[..count]);
+            } else {
+                hasher.update(salt);
+                count -= salt.len();
+                hasher.update(&passphrase[..count]);
+            }
+            let hash = hasher.finalize();
+            let start = round * digest_size;
+            let end = (start + digest_size).min(key_size);
+            key[start..end].copy_from_slice(&hash[..end - start]);
+        }
+        key
+    }
+
+    #[test]
+    fn iterated_and_salted_in_blocks_hashes_the_same_input() {
+        let mut rng = ChaCha8Rng::seed_from_u64(7);
+        let algs = [
+            HashAlgorithm::Sha256,
+            HashAlgorithm::Sha1,
+            HashAlgorithm::Sha512,
+        ];
+        let passphrases: Vec<Vec<u8>> = vec![
+            Vec::new(),
+            b"a".to_vec(),
+            b"correct horse battery staple".to_vec(),
+            vec![0x5a; 56],
+            vec![0xa5; 8192],
+            vec![0x11; 9001],
+        ];
+        for coded in [0u8, 1, 15, 16, 0x60, 0x90] {
+            for passphrase in &passphrases {
+                for hash_alg in algs {
+                    for key_size in [16, 32, 48] {
+                        let mut salt = [0u8; 8];
+                        rng.fill_bytes(&mut salt);
+                        let s2k = StringToKey::IteratedAndSalted {
+                            hash_alg,
+                            salt,
+                            count: coded,
+                        };
+                        let got = s2k.derive_key(passphrase, key_size).unwrap();
+                        let want = reference_iterated(hash_alg, &salt, passphrase, coded, key_size);
+                        assert_eq!(
+                            got.as_ref(),
+                            &want[..],
+                            "coded {coded} len {} {hash_alg:?}",
+                            passphrase.len()
+                        );
+                    }
+                }
+            }
         }
     }
 }
