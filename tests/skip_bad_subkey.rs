@@ -12,9 +12,10 @@ use pgp::{
         SubkeyParamsBuilder,
     },
     errors::Error,
-    packet::{Packet, PacketParser},
+    packet,
+    packet::{Packet, PacketParser, PacketTrait, PubKeyInner},
     ser::Serialize,
-    types::{KeyDetails, KeyVersion, PublicParams, Tag},
+    types::{KeyDetails, KeyVersion, PublicParams, Tag, Timestamp},
 };
 use rand::{SeedableRng, rngs::ChaCha8Rng};
 
@@ -549,4 +550,76 @@ fn v6_key_rejects_v4_subkey() {
 
     let input = [head, parts.sub1.clone()].concat();
     SignedPublicKey::from_bytes(&*input).expect_err("v4 subkey in v6 key");
+}
+
+fn v6_x25519_subkey(rng: &mut ChaCha8Rng) -> packet::SecretSubkey {
+    let keytype = KeyType::X25519;
+    let (public_params, secret_params) = keytype.generate(rng).unwrap();
+
+    let pub_key = PubKeyInner::new(
+        KeyVersion::V6,
+        keytype.to_alg(),
+        Timestamp::now(),
+        None,
+        public_params,
+    )
+    .unwrap();
+
+    let v6_subkey_pub = packet::PublicSubkey::from_inner(pub_key).unwrap();
+    packet::SecretSubkey::new(v6_subkey_pub.clone(), secret_params).unwrap()
+}
+
+#[test]
+fn v4_key_rejects_v6_subkey() {
+    let mut rng = ChaCha8Rng::seed_from_u64(0);
+
+    let key = SecretKeyParamsBuilder::default()
+        .version(KeyVersion::V4)
+        .key_type(KeyType::Ed25519Legacy)
+        .can_certify(true)
+        .primary_user_id("Alice <alice@example.org>".into())
+        .build()
+        .unwrap()
+        .generate(&mut rng)
+        .unwrap();
+
+    let v4_secret = key.to_bytes().unwrap();
+    let v4_public = SignedPublicKey::from(key).to_bytes().unwrap();
+
+    // Generate a freestanding v6 Subkey packet
+    let v6_subkey_sec = v6_x25519_subkey(&mut rng);
+    let mut v6_subkey_packet_sec = Vec::new();
+    v6_subkey_sec
+        .to_writer_with_header(&mut v6_subkey_packet_sec)
+        .unwrap();
+
+    let v6_subkey_pub = v6_subkey_sec.public_key();
+    let mut v6_subkey_packet_pub = Vec::new();
+    v6_subkey_pub
+        .to_writer_with_header(&mut v6_subkey_packet_pub)
+        .unwrap();
+
+    // Combine v4 composed key with a freestanding v6 subkey packet, and try to parse
+
+    // (1) as composed public key
+    let input = [v4_public, v6_subkey_packet_pub].concat();
+    let Err(err) = SignedPublicKey::from_bytes(&*input) else {
+        panic!("v4 subkey in v6 key")
+    };
+
+    assert!(
+        err.to_string()
+            .contains("Illegal public subkey V6 in v4 key")
+    );
+
+    // (2) as composed secret key
+    let input = [v4_secret, v6_subkey_packet_sec].concat();
+    let Err(err) = SignedSecretKey::from_bytes(&*input) else {
+        panic!("v4 subkey in v6 key")
+    };
+
+    assert!(
+        err.to_string()
+            .contains("Illegal secret subkey V6 in v4 key")
+    );
 }
