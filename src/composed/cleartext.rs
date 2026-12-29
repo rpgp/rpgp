@@ -14,7 +14,7 @@ use crate::{
     crypto::hash::HashAlgorithm,
     errors::{InvalidInputSnafu, Result, bail, ensure, ensure_eq, format_err},
     line_writer::LineBreak,
-    normalize_lines::{NormalizedReader, normalize_lines},
+    normalize_lines::normalize_lines,
     packet::{
         Packet, PacketParser, PacketTrait, Signature, SignatureConfig, SignatureType, Subpacket,
         SubpacketData,
@@ -50,10 +50,9 @@ impl CleartextSignedMessage {
         key_pw: &Password,
     ) -> Result<Self>
 where {
-        let mut bytes = text.as_bytes();
-        let signature_text = NormalizedReader::new(&mut bytes, LineBreak::Crlf);
+        let signature_text = signed_text(&dash_escape(text));
         let hash = config.hash_alg;
-        let signature = config.sign(key, key_pw, signature_text)?;
+        let signature = config.sign(key, key_pw, signature_text.as_bytes())?;
 
         Ok(Self {
             csf_encoded_text: dash_escape(text),
@@ -93,13 +92,14 @@ where {
 
     /// Sign the same message with multiple keys.
     ///
-    /// The signer function gets invoked with the normalized original text to be signed,
+    /// The signer function gets invoked with the normalized original text to be signed
+    /// (with "\r\n" line endings, and without spaces and tabs at the end of lines),
     /// and needs to produce the individual signatures.
     pub fn new_many<F>(text: &str, signer: F) -> Result<Self>
     where
         F: FnOnce(&str) -> Result<Vec<Signature>>,
     {
-        let signature_text = normalize_lines(text, LineBreak::Crlf);
+        let signature_text = signed_text(&dash_escape(text));
 
         let raw_signatures = signer(&signature_text[..])?;
         let mut hashes = HashSet::new();
@@ -154,9 +154,7 @@ where {
     /// Normalizes the text to the format that was hashed for the signature.
     /// The output is normalized to "\r\n" line endings.
     pub fn signed_text(&self) -> String {
-        let unescaped = dash_unescape_and_trim(&self.csf_encoded_text);
-
-        normalize_lines(&unescaped, LineBreak::Crlf).to_string()
+        signed_text(&self.csf_encoded_text)
     }
 
     /// The "cleartext framework"-encoded (i.e. dash-escaped) form of the message.
@@ -363,6 +361,13 @@ fn dash_unescape_and_trim(text: &str) -> String {
     }
 
     out
+}
+
+/// Normalizes dash-escaped text to the format that is hashed for the signature.
+fn signed_text(csf_encoded_text: &str) -> String {
+    let unescaped = dash_unescape_and_trim(csf_encoded_text);
+
+    normalize_lines(&unescaped, LineBreak::Crlf).to_string()
 }
 
 /// Does the remaining buffer contain any non-whitespace characters?
@@ -706,6 +711,40 @@ mod tests {
         assert_eq!(msg.signed_text(), MSG);
 
         msg.verify(key.public_key()).unwrap();
+    }
+
+    #[test]
+    fn test_sign_trailing_whitespace() {
+        let mut rng = ChaCha8Rng::seed_from_u64(0);
+
+        let key_data = std::fs::read_to_string("./tests/unit-tests/cleartext-key-01.asc").unwrap();
+        let (key, _) = SignedSecretKey::from_string(&key_data).unwrap();
+
+        for (text, signed_text) in [
+            ("hello \nworld\n", "hello\r\nworld\r\n"),
+            ("hello\t\r\nworld \t", "hello\r\nworld"),
+            (" \n-- \n- a \n", "\r\n--\r\n- a\r\n"),
+        ] {
+            let msg =
+                CleartextSignedMessage::sign(&mut rng, text, &*key, &Password::empty()).unwrap();
+            assert_eq!(msg.signed_text(), signed_text);
+            msg.verify(key.public_key()).unwrap();
+
+            // the message itself keeps the whitespace
+            assert_eq!(msg.text(), dash_escape(text));
+
+            let msg = CleartextSignedMessage::new_many(text, |to_sign| {
+                assert_eq!(to_sign, signed_text);
+                let config = SignatureConfig::from_key(&mut rng, &*key, SignatureType::Text)?;
+                Ok(vec![config.sign(
+                    &*key,
+                    &Password::empty(),
+                    to_sign.as_bytes(),
+                )?])
+            })
+            .unwrap();
+            msg.verify(key.public_key()).unwrap();
+        }
     }
 
     #[test]
