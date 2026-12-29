@@ -1,10 +1,12 @@
 use std::io::{self, BufRead};
 
+use byteorder::WriteBytesExt;
+use bytes::Bytes;
 use zeroize::ZeroizeOnDrop;
 
 use crate::{
     crypto::{aead::AeadAlgorithm, public_key::PublicKeyAlgorithm, sym::SymmetricKeyAlgorithm},
-    errors::{InvalidInputSnafu, Result, bail},
+    errors::{Error, Result, bail},
     parsing_reader::BufReadParsing,
     types::*,
 };
@@ -20,12 +22,82 @@ pub enum SecretParams {
     Encrypted(EncryptedSecretParams),
 }
 
+pub(crate) const EXTERNAL_SECRET: u8 = 14;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LocatorHint {
+    Unavailable,
+
+    // id 0
+    BestEffort,
+
+    // id 96-111
+    Experimental { id: u8, body: Bytes },
+
+    Unknown { id: u8, body: Bytes },
+}
+
+impl LocatorHint {
+    pub fn from_data(data: Bytes) -> Result<Self> {
+        match data.split_first() {
+            None => Ok(Self::Unavailable),
+            Some((&id, body)) => {
+                let body = body.to_vec().into();
+
+                match id {
+                    // TODO: error if body is present?
+                    0 => Ok(Self::BestEffort),
+
+                    96..=111 => Ok(Self::Experimental { id, body }),
+                    _ => Ok(Self::Unknown { id, body }),
+                }
+            }
+        }
+    }
+
+    pub(crate) fn to_writer<W: io::Write>(&self, writer: &mut W) -> Result<()> {
+        match self {
+            LocatorHint::Unavailable => {}
+            LocatorHint::BestEffort => writer.write_u8(0)?, // Hint ID
+            LocatorHint::Experimental { id, body } | LocatorHint::Unknown { id, body } => {
+                writer.write_u8(*id)?;
+                writer.write_all(body)?;
+            }
+        }
+
+        Ok(())
+    }
+
+    pub(crate) fn write_len(&self) -> usize {
+        match self {
+            LocatorHint::Unavailable => 0,
+            LocatorHint::BestEffort => 1,
+            LocatorHint::Experimental { id: _id, body }
+            | LocatorHint::Unknown { id: _id, body } => 1 + body.len(),
+        }
+    }
+}
+
 impl SecretParams {
     /// `true`, if the secret key material is password-locked
+    ///
+    /// TODO: change this API? it's confusing in the "external" case
     pub fn is_encrypted(&self) -> bool {
         match self {
             SecretParams::Plain(_) => false,
             SecretParams::Encrypted(_) => true,
+        }
+    }
+
+    /// `true` if the secret key material is "external"
+    ///
+    /// See <https://datatracker.ietf.org/doc/draft-ietf-openpgp-external-secrets/>
+    pub fn is_external(&self) -> bool {
+        match self {
+            SecretParams::Plain(_) => false,
+            SecretParams::Encrypted(params) => {
+                matches!(params.string_to_key_params(), S2kParams::External { .. })
+            }
         }
     }
 
@@ -110,9 +182,7 @@ fn parse_secret_fields<B: BufRead>(
         // where the previous octet is not zero), a 1-octet scalar octet count of the
         // cumulative length of all the following conditionally included S2K parameter fields.
         let len = i.read_u8()?;
-        if len == 0 {
-            return Err(InvalidInputSnafu.build());
-        }
+
         Some(len)
     } else {
         None
@@ -121,6 +191,28 @@ fn parse_secret_fields<B: BufRead>(
     let enc_params = match s2k_usage {
         // 0 is no encryption
         S2kUsage::Unprotected => S2kParams::Unprotected,
+        // external secret
+        S2kUsage::External => {
+            let name_len = i.read_u8()? as usize;
+            let name = String::from_utf8(i.take_bytes(name_len)?.to_vec()).map_err(|e| {
+                Error::Utf8Error {
+                    source: e.utf8_error(),
+                    backtrace: None,
+                }
+            })?;
+
+            let hint = i.rest()?.freeze();
+
+            let hint = LocatorHint::from_data(hint)?;
+
+            S2kParams::External { name, hint }
+        }
+
+        S2kUsage::Unknown(id) => {
+            let data = i.rest()?.freeze();
+            S2kParams::Unknown { id, data }
+        }
+
         // symmetric key algorithm
         S2kUsage::LegacyCfb(sym_alg) => {
             let iv = i.take_bytes(sym_alg.block_size())?.freeze();
@@ -205,6 +297,12 @@ fn parse_secret_fields<B: BufRead>(
         S2kUsage::Unprotected => {
             let params = PlainSecretParams::try_from_reader(i, key_ver, alg, public_params)?;
             Ok(SecretParams::Plain(params))
+        }
+        S2kUsage::External => {
+            debug_assert!(i.rest()?.freeze().is_empty());
+
+            let params = EncryptedSecretParams::new(Vec::new().into(), enc_params);
+            Ok(SecretParams::Encrypted(params))
         }
         _ => {
             let params = EncryptedSecretParams::new(i.rest()?.freeze(), enc_params);
