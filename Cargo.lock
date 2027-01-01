@@ -180,18 +180,18 @@ dependencies = [
 
 [[package]]
 name = "bitfields"
-version = "3.2.4"
+version = "3.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dc060e0c6ccf1573af560ead0cf52a802771658ee29a1f28336103070e450eb1"
+checksum = "6469c3be840d37ecc6c07011ef63f35eed670bea802b8a55a646dae2aaf154b0"
 dependencies = [
  "bitfields-impl",
 ]
 
 [[package]]
 name = "bitfields-impl"
-version = "3.2.4"
+version = "3.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "647e44daa78d36c85ef0e949be07bec8d3371b2ad992ba333ccdfc967f951c42"
+checksum = "fe161fc3cf8ce9d2a2e8d213a78c2fe78610b884ca85ad73f3f89ddce4bb1d07"
 dependencies = [
  "derive_more",
  "getset",
