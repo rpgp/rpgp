@@ -270,23 +270,39 @@ fn subpackets<B: BufRead>(
         let len = packet_len.len() - 1;
         debug!("reading subpacket {typ:?}: critical? {is_critical}, len: {len}");
 
-        let mut body = i.read_take(len);
-        let packet = subpacket(
+        let raw = i.read_take(len).rest()?.freeze();
+        let mut body = &raw[..];
+        let packet = match subpacket(
             typ,
             is_critical,
             packet_len,
             packet_version,
             &mut body,
             is_embedded,
-        )?;
+        ) {
+            Ok(packet) => {
+                if !body.is_empty() {
+                    warn!("failed to fully process subpacket: {typ:?}");
+                    if is_critical {
+                        bail!("invalid subpacket: {:?}", typ);
+                    }
+                }
+                packet
+            }
+            // A non-critical text subpacket that isn't valid UTF-8 is ignored, but its bytes
+            // are kept as they are, since they may be covered by the signature.
+            Err(err @ crate::errors::Error::Utf8Error { .. }) if !is_critical => {
+                warn!("ignoring invalid non-critical subpacket {typ:?}: {err}");
+                Subpacket {
+                    is_critical,
+                    data: SubpacketData::Other(typ.as_u8(false), raw),
+                    len: packet_len,
+                }
+            }
+            Err(err) => return Err(err),
+        };
         debug!("found subpacket {packet:?}");
 
-        if !body.rest()?.is_empty() {
-            warn!("failed to fully process subpacket: {typ:?}");
-            if is_critical {
-                bail!("invalid subpacket: {:?}", typ);
-            }
-        }
         packets.push(packet);
     }
     Ok(packets)
@@ -777,5 +793,72 @@ SW+kj0jFDKC2xb/o8hbkTpwPtsoI
 
         assert!(rc.is_some());
         assert!(matches!(rc.unwrap(), RevocationCode::Other(0x42)));
+    }
+
+    #[test]
+    fn test_unparseable_noncritical_subpacket_is_kept_opaque() {
+        // Policy URI and Preferred Key Server with invalid UTF-8
+        for typ in [26u8, 24] {
+            let mut raw = vec![3, typ, 0xff, 0xfe];
+
+            let parsed = subpackets(PacketHeaderVersion::New, raw.len(), &raw[..], false)
+                .expect("non-critical subpacket must not fail the signature");
+            assert!(matches!(&parsed[0].data, SubpacketData::Other(t, b)
+                if *t == typ && b[..] == [0xff, 0xfe]));
+
+            let mut out = Vec::new();
+            parsed[0].to_writer(&mut out).unwrap();
+            assert_eq!(out, raw);
+
+            // the same bytes with the critical bit set are still rejected
+            raw[1] |= 0x80;
+            assert!(subpackets(PacketHeaderVersion::New, raw.len(), &raw[..], false).is_err());
+        }
+    }
+
+    #[test]
+    fn test_signature_with_unparseable_noncritical_subpacket_verifies() {
+        use rand::{SeedableRng, rngs::ChaCha8Rng};
+
+        use crate::{
+            composed::{KeyType, SecretKeyParamsBuilder},
+            packet::{Packet, PacketParser, SignatureConfig},
+            ser::Serialize,
+            types::{KeyDetails, Password},
+        };
+
+        let mut rng = ChaCha8Rng::seed_from_u64(0);
+        let key = SecretKeyParamsBuilder::default()
+            .key_type(KeyType::Ed25519Legacy)
+            .can_sign(true)
+            .primary_user_id("alice".into())
+            .build()
+            .unwrap()
+            .generate(&mut rng)
+            .unwrap();
+
+        let mut config =
+            SignatureConfig::from_key(&mut rng, &key.primary_key, SignatureType::Binary).unwrap();
+        // a Policy URI (26) that is not valid UTF-8, in the hashed area
+        config.hashed_subpackets = vec![
+            Subpacket::regular(SubpacketData::IssuerFingerprint(
+                key.primary_key.fingerprint(),
+            ))
+            .unwrap(),
+            Subpacket::regular(SubpacketData::Other(26, vec![0xff, 0xfe].into())).unwrap(),
+        ];
+        let sig = config
+            .sign(&key.primary_key, &Password::empty(), &b"data"[..])
+            .unwrap();
+
+        let mut bytes = Vec::new();
+        Packet::from(sig).to_writer(&mut bytes).unwrap();
+        let Some(Ok(Packet::Signature(parsed))) = PacketParser::new(&bytes[..]).next() else {
+            panic!("signature must parse");
+        };
+
+        parsed
+            .verify(key.primary_key.public_key(), &b"data"[..])
+            .unwrap();
     }
 }
